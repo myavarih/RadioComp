@@ -253,3 +253,19 @@ Mornye already bundles `archive` (ZIP), `sqflite` (SQLite), `m3u_playlist_servic
 - **Now-Playing Skins:** Switchable player themes — *Spinning Vinyl*, *Retro Cassette*, *Liquid Glass Blur*, and *AMOLED Minimal*.
 - **2-Tap Mood Pad:** 2D touch pad (*Calm ↔ High Energy* × *Melancholic ↔ Happy*) + *Local / New / Mix* toggle for instant 1-second queues.
 - **Personal Lyrics "Quote Vault":** Synced collection of favorite lyric lines, searchable and 1-tap exportable as poster cards.
+
+
+---
+
+## 9. Multi-Skin UI & "Look & Feel Hub" Architecture
+
+Inspired by **Convx**, **Levyra**, **Blazify**, and **N-Zik**, RadioComp will ship a **3-Layer Skin Engine** (`lib/theme/skins/`) with a **Blazify-style Live Preview "Look & Feel Hub"** (reusing Mornye's bundled `liquid_glass_widgets`, `material_3_expressive`, and `dynamic_color`):
+
+1. **App Surface Skins (Mix & Match):**
+   - **Calm Glass** *(Convx-inspired)* — frosted liquid-glass surfaces, ambient album blur, minimal typography.
+   - **Expressive** *(Levyra-inspired)* — Material 3 Expressive bold pills, fluid cards, unified local+streamed shelves.
+   - **Sleek Dark** *(N-Zik-inspired)* — crisp, high-density dark/AMOLED layout with minimal chrome.
+   - **Studio** *(Blazify-inspired)* — warm accent-driven, deeply customizable surfaces.
+2. **Switchable Now-Playing Layouts:**
+   - **Classic** · **Ring** · **Full Art** · **Spinning Vinyl (Record)** · **Retro Cassette** · **Motion / Video Art** — each adapting colors dynamically to the current track.
+3. **Color Modes:** Dynamic Album Art · System Wallpaper Dynamic Color · Pure AMOLED Black · Custom Accent.
