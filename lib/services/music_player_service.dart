@@ -6,6 +6,9 @@ import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart' show compute, visibleForTesting;
 import 'package:flutter/widgets.dart'
     show AppLifecycleState, WidgetsBinding, WidgetsBindingObserver;
+import 'package:mornye/cloud/cache_first_playback_controller.dart';
+import 'package:mornye/cloud/models/user_track_state.dart';
+import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/services/playback_notification.dart';
 import 'package:audio_session/audio_session.dart'
     show
@@ -3012,6 +3015,32 @@ class MusicPlayerHandler extends BaseAudioHandler
   @override
   Future<void> playMediaItem(MediaItem mediaItem) =>
       playFromMediaId(mediaItem.id);
+
+  /// Prepares a `cloud_only` or `partial` [UnifiedLibraryItem] for
+  /// cache-first playback by streaming chunks to [cacheDirectory] and
+  /// promoting to `downloaded` upon completion.
+  Future<CacheFirstPlaybackHandle> prepareCacheFirstPlayback(
+    UnifiedLibraryItem item, {
+    required Directory cacheDirectory,
+    required Stream<List<int>> Function() openStream,
+    void Function(String canonicalId, LocalTrackState state, int bytes)?
+    onStateChanged,
+  }) async {
+    final db = await LibraryDatabase.instance.database;
+    final controller = CacheFirstPlaybackController(
+      db: db,
+      cacheDirectory: cacheDirectory,
+      onStateChanged: onStateChanged,
+    );
+    return controller.startOrResume(
+      canonicalId: item.canonicalId ?? item.collectionKey,
+      title: item.trackName,
+      artistName: item.artistName,
+      albumName: item.albumName,
+      coverUrl: item.coverUrl,
+      openStream: openStream,
+    );
+  }
 
   void _relocateQueuedSource(
     String previous,

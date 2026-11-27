@@ -1,3 +1,5 @@
+import 'package:mornye/cloud/models/canonical_track.dart';
+import 'package:mornye/cloud/models/user_track_state.dart';
 import 'package:mornye/models/library_collections.dart';
 import 'package:mornye/models/track.dart';
 import 'package:mornye/models/download_history.dart';
@@ -24,6 +26,13 @@ class UnifiedLibraryItem {
   final DownloadHistoryItem? historyItem;
   final LocalLibraryItem? localItem;
 
+  final LocalTrackState localState;
+  final int cachedBytes;
+  final String? canonicalId;
+  final double rating;
+  final int playCount;
+  final bool pinned;
+
   UnifiedLibraryItem({
     required this.id,
     required this.trackName,
@@ -37,7 +46,64 @@ class UnifiedLibraryItem {
     required this.source,
     this.historyItem,
     this.localItem,
+    this.localState = LocalTrackState.downloaded,
+    this.cachedBytes = 0,
+    this.canonicalId,
+    this.rating = 0,
+    this.playCount = 0,
+    this.pinned = false,
   });
+
+  factory UnifiedLibraryItem.fromCloudState(
+    UserTrackState state, {
+    CanonicalTrack? track,
+  }) {
+    return UnifiedLibraryItem(
+      id: 'cloud_${state.canonicalId}',
+      trackName: track?.title ?? '',
+      artistName: track?.artists.join(', ') ?? '',
+      albumName: track?.album ?? '',
+      coverUrl: track?.coverUrl,
+      filePath: state.localFilePath ?? '',
+      addedAt: state.updatedAt ?? DateTime.now(),
+      source: LibraryItemSource.downloaded,
+      localState: state.localState,
+      cachedBytes: state.cachedBytes,
+      canonicalId: state.canonicalId,
+      rating: state.rating,
+      playCount: state.playCount,
+      pinned: state.pinned,
+    );
+  }
+
+  UnifiedLibraryItem copyWith({
+    LocalTrackState? localState,
+    int? cachedBytes,
+    String? canonicalId,
+    String? filePath,
+    double? rating,
+    int? playCount,
+    bool? pinned,
+  }) => UnifiedLibraryItem(
+    id: id,
+    trackName: trackName,
+    artistName: artistName,
+    albumName: albumName,
+    coverUrl: coverUrl,
+    localCoverPath: localCoverPath,
+    filePath: filePath ?? this.filePath,
+    quality: quality,
+    addedAt: addedAt,
+    source: source,
+    historyItem: historyItem,
+    localItem: localItem,
+    localState: localState ?? this.localState,
+    cachedBytes: cachedBytes ?? this.cachedBytes,
+    canonicalId: canonicalId ?? this.canonicalId,
+    rating: rating ?? this.rating,
+    playCount: playCount ?? this.playCount,
+    pinned: pinned ?? this.pinned,
+  );
 
   factory UnifiedLibraryItem.fromDownloadHistory(DownloadHistoryItem item) {
     return UnifiedLibraryItem(

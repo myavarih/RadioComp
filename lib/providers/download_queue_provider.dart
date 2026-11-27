@@ -9,6 +9,8 @@ import 'package:path_provider/path_provider.dart';
 import 'package:mornye/services/network_download_staging.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:mornye/cloud/models/canonical_track.dart';
+import 'package:mornye/cloud/unified_library_cache_store.dart';
 import 'package:mornye/models/download_item.dart';
 import 'package:mornye/models/download_result.dart';
 import 'package:mornye/models/settings.dart';
@@ -780,6 +782,7 @@ class DownloadQueueNotifier extends Notifier<DownloadQueueState> {
 
     state = state.copyWith(items: [...state.items, item]);
     _saveQueueToStorage();
+    unawaited(_syncPartialState(item));
 
     if (!state.isProcessing) {
       Future.microtask(() => _processQueue());
@@ -939,6 +942,7 @@ class DownloadQueueNotifier extends Notifier<DownloadQueueState> {
     if (status == DownloadStatus.completed &&
         current.status != DownloadStatus.completed) {
       _translateLyricsOf(next);
+      unawaited(_syncDownloadedState(next));
     }
 
     if (Platform.isAndroid && status == DownloadStatus.finalizing) {
@@ -959,6 +963,52 @@ class DownloadQueueNotifier extends Notifier<DownloadQueueState> {
         status == DownloadStatus.skipped) {
       _saveQueueToStorage();
     }
+  }
+
+  Future<void> _syncPartialState(DownloadItem item) async {
+    try {
+      final db = await LibraryDatabase.instance.database;
+      final canonicalId = CanonicalTrack.deriveCanonicalId(
+        isrc: item.track.isrc,
+        artist: item.track.artistName,
+        title: item.track.name,
+        durationMs: item.track.duration * 1000,
+      );
+      await UnifiedLibraryCacheStore.markPartial(
+        db,
+        canonicalId: canonicalId,
+        title: item.track.name,
+        artistName: item.track.artistName,
+        albumName: item.track.albumName,
+        coverUrl: item.track.coverUrl,
+        localFilePath: item.filePath,
+        cachedBytes: item.bytesReceived,
+      );
+    } catch (_) {}
+  }
+
+  Future<void> _syncDownloadedState(DownloadItem item) async {
+    final filePath = item.filePath;
+    if (filePath == null || filePath.isEmpty) return;
+    try {
+      final db = await LibraryDatabase.instance.database;
+      final canonicalId = CanonicalTrack.deriveCanonicalId(
+        isrc: item.track.isrc,
+        artist: item.track.artistName,
+        title: item.track.name,
+        durationMs: item.track.duration * 1000,
+      );
+      final file = File(filePath);
+      final bytes = await file.exists()
+          ? await file.length()
+          : item.bytesTotal;
+      await UnifiedLibraryCacheStore.promoteToDownloaded(
+        db,
+        canonicalId: canonicalId,
+        localFilePath: filePath,
+        cachedBytes: bytes,
+      );
+    } catch (_) {}
   }
 
   /// Hands a finished download to Translate Downloads while it is on.
