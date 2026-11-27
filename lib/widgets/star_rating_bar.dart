@@ -1,4 +1,50 @@
+import 'package:audio_service/audio_service.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:mornye/cloud/models/canonical_track.dart';
+import 'package:mornye/providers/library_collections_provider.dart';
+import 'package:mornye/providers/settings_provider.dart';
+
+/// Poweramp-style inline 5-star rating bar bound to [trackRatingProvider] for
+/// the active [MediaItem].
+class TrackInlineStarRating extends ConsumerWidget {
+  final MediaItem mediaItem;
+  final double starSize;
+  final Color? activeColor;
+  final Color? inactiveColor;
+
+  const TrackInlineStarRating({
+    super.key,
+    required this.mediaItem,
+    this.starSize = 18,
+    this.activeColor,
+    this.inactiveColor,
+  });
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final canonicalId = CanonicalTrack.deriveCanonicalId(
+      isrc: mediaItem.extras?['isrc']?.toString(),
+      artist: mediaItem.artist ?? '',
+      title: mediaItem.title,
+      durationMs: mediaItem.duration?.inMilliseconds ?? 0,
+    );
+    final rating = ref.watch(trackRatingProvider(canonicalId)).value ?? 0.0;
+    final allowHalf = ref.watch(
+      settingsProvider.select((s) => s.allowHalfStarRating),
+    );
+    return StarRatingBar(
+      rating: rating,
+      allowHalfStars: allowHalf,
+      starSize: starSize,
+      activeColor: activeColor,
+      inactiveColor: inactiveColor,
+      onChanged: (value) => ref
+          .read(libraryCollectionsProvider.notifier)
+          .setTrackRating(canonicalId, value),
+    );
+  }
+}
 
 /// Poweramp-style 5-star rating bar supporting whole-star (1..5) and optional
 /// half-star (0.5..5.0) ratings. Tapping the active rating clears it to 0.

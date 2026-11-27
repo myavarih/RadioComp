@@ -30,7 +30,6 @@ import 'package:mornye/utils/view_display.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/audio_suite/nature_sounds_service.dart';
-import 'package:mornye/widgets/star_rating_bar.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/expressive_icon_button.dart';
@@ -663,44 +662,6 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                   onPressed: _minimize,
                 ),
           actions: [
-            AppIconButton(
-              tooltip: 'Rate track',
-              color: overCover || mornye ? Colors.white : null,
-              icon: const AppIcon(Icons.star_outline_rounded),
-              onPressed: () {
-                final canonicalId =
-                    mediaItem.extras?['isrc'] as String? ?? mediaItem.id;
-                final allowHalf = ref
-                    .read(settingsProvider)
-                    .allowHalfStarRating;
-                var currentRating = 0.0;
-                showDialog<void>(
-                  context: context,
-                  builder: (dialogContext) => StatefulBuilder(
-                    builder: (dialogContext, setDialogState) => AlertDialog(
-                      title: Text(mediaItem.title),
-                      content: StarRatingBar(
-                        rating: currentRating,
-                        allowHalfStars: allowHalf,
-                        starSize: 32,
-                        onChanged: (value) {
-                          setDialogState(() => currentRating = value);
-                          ref
-                              .read(libraryCollectionsProvider.notifier)
-                              .setTrackRating(canonicalId, value);
-                        },
-                      ),
-                      actions: [
-                        TextButton(
-                          onPressed: () => Navigator.pop(dialogContext),
-                          child: const Text('Done'),
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              },
-            ),
             AppIconButton(
               tooltip: 'A-B Loop & Nature Sounds',
               color: overCover || mornye ? Colors.white : null,

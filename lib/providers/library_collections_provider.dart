@@ -970,8 +970,28 @@ class LibraryCollectionsNotifier extends Notifier<LibraryCollectionsState> {
       where: 'canonical_id = ?',
       whereArgs: [canonicalId],
     );
+    if (ref.mounted) {
+      ref.invalidate(trackRatingProvider(canonicalId));
+    }
   }
 }
+
+final trackRatingProvider = FutureProvider.autoDispose.family<double, String>((
+  ref,
+  canonicalId,
+) async {
+  if (canonicalId.isEmpty) return 0;
+  final db = await LibraryDatabase.instance.database;
+  final rows = await db.query(
+    'user_track_state',
+    columns: ['rating'],
+    where: 'canonical_id = ?',
+    whereArgs: [canonicalId],
+    limit: 1,
+  );
+  if (rows.isEmpty) return 0;
+  return (rows.first['rating'] as num?)?.toDouble() ?? 0;
+});
 
 final libraryCollectionsProvider =
     NotifierProvider<LibraryCollectionsNotifier, LibraryCollectionsState>(
