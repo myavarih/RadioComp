@@ -61,12 +61,12 @@ description: "Actionable, dependency-ordered task list for MVP Core Sync, Cache-
 
 **Independent Test**: Play a track past 50% real elapsed time → count +1; scrub past 50% without listening → count unchanged; rate 4 stars → persists locally & queues sync.
 
-- [ ] T016 [P] [US2] Implement `PlayCountTracker` in `lib/audio_suite/play_count_tracker.dart` (tracks real elapsed playback ms, triggers once per loop at configurable threshold %, ignores scrubs)
-- [ ] T017 [US2] Wire `PlayCountTracker` into `lib/services/music_player_service.dart` to write `PlayEvent` rows into `play_events_outbox` and increment local `play_count`
-- [ ] T018 [P] [US2] Create 5-star rating widget (supporting integer & optional half-stars) in `lib/widgets/star_rating_bar.dart`
-- [ ] T019 [US2] Wire 5-star rating actions into `lib/screens/now_playing_screen.dart`, track context menus, and `lib/providers/library_collections_provider.dart`
-- [ ] T020 [US2] Add Play Count Threshold % slider (10%–100%, default 50%) and half-star toggle in `lib/screens/settings/`
-- [ ] T021 [P] [US2] Add unit tests for `PlayCountTracker` (threshold, scrubbing, looping, threshold changes) in `test/unit/play_count_tracker_test.dart`
+- [x] T016 [P] [US2] Implement `PlayCountTracker` in `lib/audio_suite/play_count_tracker.dart` (tracks real elapsed playback ms, triggers once per loop at configurable threshold %, ignores scrubs)
+- [x] T017 [US2] Wire `PlayCountTracker` into `lib/services/music_player_service.dart` to write `PlayEvent` rows into `play_events_outbox` and increment local `play_count`
+- [x] T018 [P] [US2] Create 5-star rating widget (supporting integer & optional half-stars) in `lib/widgets/star_rating_bar.dart`
+- [x] T019 [US2] Wire 5-star rating actions into `lib/screens/now_playing_screen.dart`, track context menus, and `lib/providers/library_collections_provider.dart`
+- [x] T020 [US2] Add Play Count Threshold % slider (10%–100%, default 50%) and half-star toggle in `lib/screens/settings/`
+- [x] T021 [P] [US2] Add unit tests for `PlayCountTracker` (threshold, scrubbing, looping, threshold changes) in `test/unit/play_count_tracker_test.dart`
 
 ---
 

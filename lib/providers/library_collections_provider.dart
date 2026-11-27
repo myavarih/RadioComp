@@ -11,6 +11,7 @@ import 'package:mornye/services/autoplay_personalization.dart'
 import 'package:mornye/services/library_collections_database.dart';
 import 'package:mornye/services/library_collections_hydration.dart';
 import 'package:mornye/services/collection_track_batch.dart';
+import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/playlist_cover_store.dart';
 import 'package:mornye/utils/logger.dart';
 
@@ -936,6 +937,40 @@ class LibraryCollectionsNotifier extends Notifier<LibraryCollectionsState> {
     await _load();
     _invalidatePlaylistPickerSummaries();
   });
+
+  /// Persists a 1–5 star (or 0.5–5.0) track rating locally in
+  /// `user_track_state` (and `library` if present) with a UTC timestamp for
+  /// deterministic LWW cloud sync.
+  Future<void> setTrackRating(String canonicalId, double rating) async {
+    final clamped = rating.clamp(0.0, 5.0);
+    final now = DateTime.now().toUtc().toIso8601String();
+    final db = await LibraryDatabase.instance.database;
+    final updated = await db.update(
+      'user_track_state',
+      {
+        'rating': clamped,
+        'rating_updated_at': now,
+        'updated_at': now,
+      },
+      where: 'canonical_id = ?',
+      whereArgs: [canonicalId],
+    );
+    if (updated == 0) {
+      await db.insert('user_track_state', {
+        'canonical_id': canonicalId,
+        'rating': clamped,
+        'rating_updated_at': now,
+        'local_state': 'downloaded',
+        'updated_at': now,
+      });
+    }
+    await db.update(
+      'library',
+      {'rating': clamped, 'rating_updated_at': now},
+      where: 'canonical_id = ?',
+      whereArgs: [canonicalId],
+    );
+  }
 }
 
 final libraryCollectionsProvider =

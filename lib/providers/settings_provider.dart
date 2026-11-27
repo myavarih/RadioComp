@@ -764,6 +764,25 @@ class SettingsNotifier extends Notifier<AppSettings> {
 
   void setAutoplay(bool enabled) => _commit(state.copyWith(autoplay: enabled));
 
+  void setPlayCountThresholdPercent(int percent) => _commit(
+    state.copyWith(playCountThresholdPercent: percent.clamp(10, 100)),
+  );
+
+  void setAllowHalfStarRating(bool enabled) =>
+      _commit(state.copyWith(allowHalfStarRating: enabled));
+
+  void setCacheCapMb(int mb) =>
+      _commit(state.copyWith(cacheCapMb: mb.clamp(0, 1024 * 1024)));
+
+  void setArtistSeparators(List<String> separators) =>
+      _commit(state.copyWith(artistSeparators: separators));
+
+  void setArtistSeparatorExceptions(List<String> exceptions) =>
+      _commit(state.copyWith(artistSeparatorExceptions: exceptions));
+
+  void setSyncServerUrl(String url) =>
+      _commit(state.copyWith(syncServerUrl: url.trim()));
+
   void setAutoplayPersonalization(bool enabled) =>
       _commit(state.copyWith(autoplayPersonalization: enabled));
 
