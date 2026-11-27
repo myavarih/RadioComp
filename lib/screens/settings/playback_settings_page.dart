@@ -420,6 +420,38 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
                       ),
                       const AutoplayRandomnessSlider(),
                       SettingsSwitchItem(
+                        icon: Icons.star_half_rounded,
+                        title: 'Allow half-star ratings',
+                        subtitle: 'Rate tracks in 0.5-star increments',
+                        value: settings.allowHalfStarRating,
+                        onChanged: (value) => ref
+                            .read(settingsProvider.notifier)
+                            .setAllowHalfStarRating(value),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Play count threshold: ${settings.playCountThresholdPercent}%',
+                              style: Theme.of(context).textTheme.bodyMedium,
+                            ),
+                            Slider(
+                              value: settings.playCountThresholdPercent
+                                  .toDouble(),
+                              min: 10,
+                              max: 100,
+                              divisions: 18,
+                              label: '${settings.playCountThresholdPercent}%',
+                              onChanged: (value) => ref
+                                  .read(settingsProvider.notifier)
+                                  .setPlayCountThresholdPercent(value.round()),
+                            ),
+                          ],
+                        ),
+                      ),
+                      SettingsSwitchItem(
                         icon: Icons.auto_awesome_outlined,
                         title: context.l10n.autoplayPersonalization,
                         subtitle:

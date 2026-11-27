@@ -6,6 +6,7 @@ import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart' show compute, visibleForTesting;
 import 'package:flutter/widgets.dart'
     show AppLifecycleState, WidgetsBinding, WidgetsBindingObserver;
+import 'package:mornye/audio_suite/play_count_tracker.dart';
 import 'package:mornye/cloud/cache_first_playback_controller.dart';
 import 'package:mornye/cloud/models/user_track_state.dart';
 import 'package:mornye/models/unified_library_item.dart';
@@ -3015,6 +3016,52 @@ class MusicPlayerHandler extends BaseAudioHandler
   @override
   Future<void> playMediaItem(MediaItem mediaItem) =>
       playFromMediaId(mediaItem.id);
+
+  final PlayCountTracker _playCountTracker = PlayCountTracker();
+
+  PlayCountTracker get playCountTracker => _playCountTracker;
+
+  /// Updates [PlayCountTracker] with the latest playback position and writes a
+  /// [PlayEvent] to `play_events_outbox` + increments local `play_count` when
+  /// the configured threshold percentage is reached.
+  Future<bool> recordPlayPosition({
+    required String canonicalId,
+    required int durationMs,
+    required int positionMs,
+    int? thresholdPercent,
+    bool isPlaying = true,
+  }) async {
+    if (thresholdPercent != null) {
+      _playCountTracker.thresholdPercent = thresholdPercent;
+    }
+    final event = _playCountTracker.onPositionUpdate(
+      positionMs,
+      isPlaying: isPlaying,
+    );
+    if (event == null) return false;
+    try {
+      final db = await LibraryDatabase.instance.database;
+      await db.insert('play_events_outbox', {
+        'event_id': event.eventId,
+        'canonical_id': event.canonicalId,
+        'device_id': event.deviceId,
+        'played_at': event.playedAt.toUtc().toIso8601String(),
+        'listen_ratio': event.listenRatio,
+        'synced': 0,
+      });
+      await db.rawUpdate(
+        'UPDATE user_track_state SET play_count = play_count + 1, updated_at = ? WHERE canonical_id = ?',
+        [event.playedAt.toUtc().toIso8601String(), canonicalId],
+      );
+      await db.rawUpdate(
+        'UPDATE library SET play_count = play_count + 1, last_played_at = ? WHERE canonical_id = ?',
+        [event.playedAt.toUtc().toIso8601String(), canonicalId],
+      );
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
 
   /// Prepares a `cloud_only` or `partial` [UnifiedLibraryItem] for
   /// cache-first playback by streaming chunks to [cacheDirectory] and
