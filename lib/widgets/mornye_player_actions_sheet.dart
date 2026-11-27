@@ -203,6 +203,36 @@ class MornyePlayerActionsSheet extends ConsumerWidget {
             ),
             _action(
               context,
+              'ambientLoop',
+              'Ambience & A–B Loop',
+              CupertinoIcons.sparkles,
+            ),
+            _action(
+              context,
+              'songFacts',
+              'Song Facts, Tags & Notes',
+              CupertinoIcons.lightbulb,
+            ),
+            _action(
+              context,
+              'smartShuffle',
+              'Smart Shuffle Mode',
+              CupertinoIcons.shuffle,
+            ),
+            _action(
+              context,
+              'lookAndFeel',
+              'Player Skin & Look',
+              CupertinoIcons.paintbrush,
+            ),
+            _action(
+              context,
+              'carMode',
+              'Driving Mode',
+              CupertinoIcons.car_detailed,
+            ),
+            _action(
+              context,
               'external',
               context.l10n.nowPlayingOpenInExternalPlayer,
               CupertinoIcons.arrow_up_right_square,

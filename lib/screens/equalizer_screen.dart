@@ -9,7 +9,10 @@ import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/equalizer_settings.dart';
+import 'package:mornye/audio_suite/audio_profile_service.dart';
+import 'package:mornye/audio_suite/autoeq_presets.dart';
 import 'package:mornye/providers/equalizer_provider.dart';
+import 'package:mornye/services/library_database.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/services/playback_equalizer.dart';
 import 'package:mornye/theme/app_motion.dart';
@@ -274,6 +277,20 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
       body: CustomScrollView(
         slivers: [
           AppSliverHeader.page(title: l10n.equalizerTitle),
+          section(
+            _OutputProfileAndAutoEqCard(
+              onApplyGains: (gains) {
+                final cur = ref.read(equalizerProvider).settings;
+                update(
+                  cur.copyWith(
+                    enabled: true,
+                    parametric: false,
+                    gains: gains,
+                  ),
+                );
+              },
+            ),
+          ),
           if (mornye) ...[
             // iOS order: the master switch, its footnote, then the response.
             section(
@@ -540,6 +557,122 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _OutputProfileAndAutoEqCard extends ConsumerStatefulWidget {
+  final ValueChanged<List<double>> onApplyGains;
+
+  const _OutputProfileAndAutoEqCard({required this.onApplyGains});
+
+  @override
+  ConsumerState<_OutputProfileAndAutoEqCard> createState() =>
+      _OutputProfileAndAutoEqCardState();
+}
+
+class _OutputProfileAndAutoEqCardState
+    extends ConsumerState<_OutputProfileAndAutoEqCard> {
+  AudioOutputType _output = AudioOutputType.speaker;
+  String? _selectedAutoEqId;
+
+  Future<void> _selectOutput(AudioOutputType next) async {
+    setState(() => _output = next);
+    try {
+      final db = await LibraryDatabase.instance.database;
+      final profile = await AudioProfileService(db).onOutputRouteChanged(next);
+      if (!mounted) return;
+      setState(() => _selectedAutoEqId = profile.autoEqId);
+      if (profile.eqBandsDb.length == 10 &&
+          profile.eqBandsDb.any((g) => g != 0)) {
+        widget.onApplyGains(profile.eqBandsDb);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _pickAutoEq() async {
+    final chosen = await showAppBottomSheet<AutoEqPreset>(
+      context: context,
+      title: 'AutoEQ Headphone Presets',
+      builder: (sheetCtx) => ListView(
+        shrinkWrap: true,
+        children: [
+          for (final preset in AutoEqPresets.all)
+            ListTile(
+              title: Text(preset.name),
+              subtitle: Text(preset.category),
+              trailing: _selectedAutoEqId == preset.id
+                  ? Icon(
+                      Icons.check_rounded,
+                      color: Theme.of(sheetCtx).colorScheme.primary,
+                    )
+                  : null,
+              onTap: () => Navigator.pop(sheetCtx, preset),
+            ),
+        ],
+      ),
+    );
+    if (chosen == null || !mounted) return;
+    setState(() => _selectedAutoEqId = chosen.id);
+    widget.onApplyGains(chosen.gains10Band);
+    try {
+      final db = await LibraryDatabase.instance.database;
+      await AudioProfileService(db).saveProfile(
+        AudioProfile(
+          outputType: _output,
+          eqBandsDb: chosen.gains10Band,
+          autoEqId: chosen.id,
+        ),
+      );
+    } catch (_) {}
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final activePreset = AutoEqPresets.byId(_selectedAutoEqId);
+    return SettingsGroup(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Per-Output Profile',
+                style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  for (final entry in const [
+                    (AudioOutputType.wired, 'Wired', Icons.headphones_rounded),
+                    (AudioOutputType.bluetooth, 'Bluetooth', Icons.bluetooth_audio_rounded),
+                    (AudioOutputType.car, 'Car', Icons.directions_car_rounded),
+                    (AudioOutputType.speaker, 'Speaker', Icons.speaker_rounded),
+                  ])
+                    ChoiceChip(
+                      avatar: Icon(entry.$3, size: 16),
+                      selected: _output == entry.$1,
+                      label: Text(entry.$2),
+                      onSelected: (_) => _selectOutput(entry.$1),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        SettingsItem(
+          icon: Icons.headphones_battery_outlined,
+          title: 'AutoEQ Calibration',
+          subtitle: activePreset?.name ?? 'Tap to choose headphone target curve',
+          showDivider: false,
+          onTap: _pickAutoEq,
+        ),
+      ],
     );
   }
 }

@@ -38,11 +38,30 @@ abstract final class SurfaceSkins {
   static ThemeData applyToTheme(ThemeData base, RadioCompSkinConfig config) {
     final tokens = tokensFor(config.surfaceSkin);
     final isDark = base.brightness == Brightness.dark;
-    final scaffoldBg = config.surfaceSkin == SurfaceSkinId.sleekDark && isDark
+    final amoled = config.colorMode == SkinColorMode.amoledBlack && isDark;
+    final scaffoldBg =
+        (amoled || (config.surfaceSkin == SurfaceSkinId.sleekDark && isDark))
         ? Colors.black
         : base.scaffoldBackgroundColor;
 
+    var colorScheme = base.colorScheme;
+    if (config.colorMode == SkinColorMode.customAccent) {
+      final accent = Color(config.customAccentArgb);
+      colorScheme = colorScheme.copyWith(
+        primary: accent,
+        secondary: accent.withValues(alpha: 0.85),
+      );
+    }
+    if (amoled) {
+      colorScheme = colorScheme.copyWith(
+        surface: Colors.black,
+        surfaceContainerLowest: Colors.black,
+        surfaceContainerLow: const Color(0xFF0A0A0C),
+      );
+    }
+
     return base.copyWith(
+      colorScheme: colorScheme,
       scaffoldBackgroundColor: scaffoldBg,
       cardTheme: base.cardTheme.copyWith(
         shape: RoundedRectangleBorder(

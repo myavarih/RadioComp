@@ -8,6 +8,20 @@ import 'package:mornye/audio_suite/smart_shuffle_engine.dart';
 import 'package:mornye/services/library_schema.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+class _FakeAmbientBackend implements AmbientAudioBackend {
+  @override
+  Future<void> dispose() async {}
+
+  @override
+  Future<void> playLoop(NatureSoundPreset preset, double volume) async {}
+
+  @override
+  Future<void> setVolume(double volume) async {}
+
+  @override
+  Future<void> stop() async {}
+}
+
 void main() {
   sqfliteFfiInit();
 
@@ -102,7 +116,7 @@ void main() {
   });
 
   test('NatureSoundsService respects keepPlayingOnSleepTimer', () {
-    final nature = NatureSoundsService();
+    final nature = NatureSoundsService(backend: _FakeAmbientBackend());
     nature.selectPreset(NatureSoundPreset.rain);
     nature.setVolume(0.3);
     expect(nature.isPlaying, isTrue);

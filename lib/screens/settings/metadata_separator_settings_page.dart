@@ -104,6 +104,48 @@ class MetadataSeparatorSettingsPage extends ConsumerWidget {
                                   .setArtistSeparators(current);
                             },
                           ),
+                        ActionChip(
+                          avatar: const Icon(Icons.add, size: 16),
+                          label: const Text('Add'),
+                          onPressed: () async {
+                            final ctrl = TextEditingController();
+                            final val = await showDialog<String>(
+                              context: context,
+                              builder: (dCtx) => AlertDialog(
+                                title: const Text('Add Separator'),
+                                content: TextField(
+                                  controller: ctrl,
+                                  autofocus: true,
+                                  decoration: const InputDecoration(
+                                    hintText: 'e.g. | or with',
+                                  ),
+                                ),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () => Navigator.pop(dCtx),
+                                    child: const Text('Cancel'),
+                                  ),
+                                  FilledButton(
+                                    onPressed: () => Navigator.pop(
+                                      dCtx,
+                                      ctrl.text.trim(),
+                                    ),
+                                    child: const Text('Add'),
+                                  ),
+                                ],
+                              ),
+                            );
+                            if (val != null && val.isNotEmpty) {
+                              final current = List<String>.from(
+                                ref.read(settingsProvider).artistSeparators,
+                              );
+                              if (!current.contains(val)) current.add(val);
+                              ref
+                                  .read(settingsProvider.notifier)
+                                  .setArtistSeparators(current);
+                            }
+                          },
+                        ),
                       ],
                     ),
                     const SizedBox(height: 16),
@@ -134,7 +176,68 @@ class MetadataSeparatorSettingsPage extends ConsumerWidget {
                                   .setArtistSeparatorExceptions(current);
                             },
                           ),
+                        ActionChip(
+                          avatar: const Icon(Icons.add, size: 16),
+                          label: const Text('Add'),
+                          onPressed: () async {
+                            final ctrl = TextEditingController();
+                            final val = await showDialog<String>(
+                              context: context,
+                              builder: (dCtx) => AlertDialog(
+                                title: const Text('Add Exception'),
+                                content: TextField(
+                                  controller: ctrl,
+                                  autofocus: true,
+                                  decoration: const InputDecoration(
+                                    hintText: 'e.g. AC/DC',
+                                  ),
+                                ),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () => Navigator.pop(dCtx),
+                                    child: const Text('Cancel'),
+                                  ),
+                                  FilledButton(
+                                    onPressed: () => Navigator.pop(
+                                      dCtx,
+                                      ctrl.text.trim(),
+                                    ),
+                                    child: const Text('Add'),
+                                  ),
+                                ],
+                              ),
+                            );
+                            if (val != null && val.isNotEmpty) {
+                              final current = List<String>.from(
+                                ref
+                                    .read(settingsProvider)
+                                    .artistSeparatorExceptions,
+                              );
+                              if (!current.contains(val)) current.add(val);
+                              ref
+                                  .read(settingsProvider.notifier)
+                                  .setArtistSeparatorExceptions(current);
+                            }
+                          },
+                        ),
                       ],
+                    ),
+                    const SizedBox(height: 12),
+                    TextButton.icon(
+                      onPressed: () {
+                        ref
+                            .read(settingsProvider.notifier)
+                            .setArtistSeparators(
+                              ArtistSplitter.defaultSeparators,
+                            );
+                        ref
+                            .read(settingsProvider.notifier)
+                            .setArtistSeparatorExceptions(
+                              ArtistSplitter.defaultExceptions,
+                            );
+                      },
+                      icon: const Icon(Icons.restore_rounded, size: 18),
+                      label: const Text('Reset to defaults'),
                     ),
                   ],
                 ),

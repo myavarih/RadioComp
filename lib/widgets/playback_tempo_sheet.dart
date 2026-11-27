@@ -164,6 +164,37 @@ class _PlaybackTempoControlsState extends ConsumerState<PlaybackTempoControls> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Padding(
+          padding: EdgeInsets.fromLTRB(tokens.gapXl, 0, tokens.gapXl, 12),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              for (final preset in const [
+                ('Normal', 1.0, true, 0.0),
+                ('Slowed', 0.85, false, -2.0),
+                ('Nightcore', 1.25, false, 3.0),
+                ('Deep Vocal', 1.0, true, -2.0),
+              ])
+                ActionChip(
+                  label: Text(preset.$1),
+                  onPressed: speedEnabled
+                      ? () {
+                          setState(() {
+                            _speedDraft = null;
+                            _pitchDraft = null;
+                          });
+                          notifier.setPlaybackSpeed(preset.$2);
+                          notifier.setPlaybackKeepPitch(preset.$3);
+                          if (pitchEnabled) {
+                            notifier.setPlaybackPitch(preset.$4);
+                          }
+                        }
+                      : null,
+                ),
+            ],
+          ),
+        ),
         if (note != null)
           Padding(
             padding: EdgeInsetsDirectional.fromSTEB(

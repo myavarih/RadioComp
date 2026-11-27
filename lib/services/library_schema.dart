@@ -564,6 +564,17 @@ abstract final class LibrarySchema {
         updated_at TEXT
       )
     ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS lyrics_quote_vault (
+        id TEXT PRIMARY KEY,
+        canonical_id TEXT,
+        track_title TEXT NOT NULL,
+        artist_name TEXT NOT NULL,
+        album_name TEXT,
+        quote_text TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      )
+    ''');
   }
 
   static Future<void> migrateIosContainerPaths(Database db) async {

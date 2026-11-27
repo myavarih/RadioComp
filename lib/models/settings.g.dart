@@ -294,6 +294,9 @@ AppSettings _$AppSettingsFromJson(Map<String, dynamic> json) => AppSettings(
           ?.map((e) => e as String)
           .toList() ??
       defaultArtistSeparatorExceptions,
+  smartShuffleMode: json['smartShuffleMode'] == null
+      ? 'true_random'
+      : smartShuffleModeFromJson(json['smartShuffleMode']),
 );
 
 Map<String, dynamic> _$AppSettingsToJson(
@@ -479,6 +482,7 @@ Map<String, dynamic> _$AppSettingsToJson(
   'cacheCapMb': instance.cacheCapMb,
   'artistSeparators': instance.artistSeparators,
   'artistSeparatorExceptions': instance.artistSeparatorExceptions,
+  'smartShuffleMode': instance.smartShuffleMode,
 };
 
 const _$AutoMixEffectEnumMap = {
