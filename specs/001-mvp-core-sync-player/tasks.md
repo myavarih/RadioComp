@@ -149,8 +149,8 @@ description: "Actionable, dependency-ordered task list for MVP Core Sync, Cache-
 
 ## Phase 10: Polish & Cross-Cutting Verification
 
-- [ ] T054 [P] Verify all 5 platforms compile cleanly (`flutter analyze` + Android APK + Linux desktop smoke test)
-- [ ] T055 Run full test suite (`flutter test`, `cargo test`, `cd backend/cf-worker && npm test`)
+- [x] T054 [P] Verify all 5 platforms compile cleanly (`flutter analyze` + Android APK + Linux desktop smoke test)
+- [x] T055 Run full test suite (`flutter test`, `cargo test`, `cd backend/cf-worker && npm test`)
 - [ ] T056 Deploy Cloudflare Worker + D1 to custom domain and run end-to-end Iran VPN-free sync test between Phone and PC
 
 ---
