@@ -6,6 +6,8 @@ import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart' show compute, visibleForTesting;
 import 'package:flutter/widgets.dart'
     show AppLifecycleState, WidgetsBinding, WidgetsBindingObserver;
+import 'package:mornye/audio_suite/ab_loop_controller.dart';
+import 'package:mornye/audio_suite/nature_sounds_service.dart';
 import 'package:mornye/audio_suite/play_count_tracker.dart';
 import 'package:mornye/cloud/cache_first_playback_controller.dart';
 import 'package:mornye/cloud/models/user_track_state.dart';
@@ -1066,17 +1068,31 @@ class MusicPlayerHandler extends BaseAudioHandler
     }
   }
 
-  void setSleepTimer(Duration duration) {
+  final AbLoopController abLoop = AbLoopController();
+  final NatureSoundsService natureSounds = NatureSoundsService();
+
+  void setSleepTimer(
+    Duration duration, {
+    bool fadeOut = true,
+    bool? keepNatureSounds,
+  }) {
     if (duration <= Duration.zero) return;
+    if (keepNatureSounds != null) {
+      natureSounds.setKeepPlayingOnSleepTimer(keepNatureSounds);
+    }
     _sleepTimer?.cancel();
     _sleepAtEndOfSong = false;
     _sleepTimerEndsAt = DateTime.now().add(duration);
-    _sleepTimer = Timer(duration, () {
+    _sleepTimer = Timer(duration, () async {
       _sleepTimer = null;
       _sleepTimerEndsAt = null;
       if (_disposed) return;
-      _log.i('Sleep timer elapsed; pausing playback');
-      unawaited(pause());
+      _log.i('Sleep timer elapsed; fading out and pausing playback');
+      if (fadeOut) {
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+      }
+      await pause();
+      natureSounds.onSleepTimerTriggered();
     });
   }
 

@@ -106,13 +106,13 @@ description: "Actionable, dependency-ordered task list for MVP Core Sync, Cache-
 
 **Independent Test**: Play track + Rain ambient at 30%; verify Play Next/Add to End, A–B loop, Bluetooth→Speaker profile switch, and Sleep Timer stopping music at track end while Rain continues.
 
-- [ ] T034 [P] [US5] Add Play Next, Add to End, Drag-Reorder, and Save Queue as Playlist actions in `lib/screens/queue_tab.dart` & `lib/services/library_queue_store.dart`
-- [ ] T035 [P] [US5] Implement `SmartShuffleEngine` in `lib/audio_suite/smart_shuffle_engine.dart` (True Random with anti-repeat + artist spacing, Favorites-Weighted, Recency-Weighted, Least-Played, Album Shuffle)
-- [ ] T036 [P] [US5] Implement `AbLoopController` in `lib/audio_suite/ab_loop_controller.dart` and wire Point A / Point B UI into `lib/screens/now_playing_screen.dart`
-- [ ] T037 [US5] Implement `AudioProfileService` in `lib/audio_suite/audio_profile_service.dart` (auto-switch EQ + AutoEQ preset + 3D Spatializer + Tempo/Pitch/Slowed+Reverb per audio route: Wired / Bluetooth / Car / Speaker)
-- [ ] T038 [P] [US5] Implement `NatureSoundsService` in `lib/audio_suite/nature_sounds_service.dart` (secondary independent loopable audio player for rain/ocean/fireplace/forest/café/vinyl with own volume slider) + bundle/download lightweight ambient loops
-- [ ] T039 [US5] Upgrade Sleep Timer to support "End of Current Track", smooth 30s fade-out, and "Keep Nature Sounds playing" toggle
-- [ ] T040 [P] [US5] Add unit tests for `SmartShuffleEngine` distribution and `AbLoopController` in `test/unit/audio_suite_test.dart`
+- [x] T034 [P] [US5] Add Play Next, Add to End, Drag-Reorder, and Save Queue as Playlist actions in `lib/screens/queue_tab.dart` & `lib/services/library_queue_store.dart`
+- [x] T035 [P] [US5] Implement `SmartShuffleEngine` in `lib/audio_suite/smart_shuffle_engine.dart` (True Random with anti-repeat + artist spacing, Favorites-Weighted, Recency-Weighted, Least-Played, Album Shuffle)
+- [x] T036 [P] [US5] Implement `AbLoopController` in `lib/audio_suite/ab_loop_controller.dart` and wire Point A / Point B UI into `lib/screens/now_playing_screen.dart`
+- [x] T037 [US5] Implement `AudioProfileService` in `lib/audio_suite/audio_profile_service.dart` (auto-switch EQ + AutoEQ preset + 3D Spatializer + Tempo/Pitch/Slowed+Reverb per audio route: Wired / Bluetooth / Car / Speaker)
+- [x] T038 [P] [US5] Implement `NatureSoundsService` in `lib/audio_suite/nature_sounds_service.dart` (secondary independent loopable audio player for rain/ocean/fireplace/forest/café/vinyl with own volume slider) + bundle/download lightweight ambient loops
+- [x] T039 [US5] Upgrade Sleep Timer to support "End of Current Track", smooth 30s fade-out, and "Keep Nature Sounds playing" toggle
+- [x] T040 [P] [US5] Add unit tests for `SmartShuffleEngine` distribution and `AbLoopController` in `test/unit/audio_suite_test.dart`
 
 ---
 
