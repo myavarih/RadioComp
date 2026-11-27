@@ -21,7 +21,7 @@ description: "Actionable, dependency-ordered task list for MVP Core Sync, Cache-
 
 - [x] T001 Fork `mornyeapp/Mornye` on GitHub and clone into workspace with `upstream` remote configured
 - [x] T002 Verify Flutter + Rust + Android SDK toolchain builds a debug APK and installs on test phone via `adb`
-- [ ] T003 [P] Scaffold new module directories: `lib/cloud/`, `lib/audio_suite/`, `lib/importers/`, `backend/cf-worker/`
+- [x] T003 [P] Scaffold new module directories: `lib/cloud/`, `lib/audio_suite/`, `lib/importers/`, `backend/cf-worker/`
 - [ ] T004 [P] Initialize Cloudflare Worker + D1 TypeScript project in `backend/cf-worker/` (`wrangler.toml`, `package.json`, `vitest`)
 
 ---
@@ -31,10 +31,10 @@ description: "Actionable, dependency-ordered task list for MVP Core Sync, Cache-
 **Purpose**: Shared data models, local SQLite schema migrations, and backend D1 schema required by all user stories.
 
 - [ ] T005 Design and write Cloudflare D1 SQL migration in `backend/cf-worker/migrations/0001_init.sql` (`users`, `tracks_meta`, `user_library`, `play_events`, `playlists`, `playlist_tracks`)
-- [ ] T006 [P] Create shared Dart sync models (`CanonicalTrack`, `UserTrackState`, `PlayEvent`, `SyncDelta`) in `lib/cloud/models/`
-- [ ] T007 [P] Extend local SQLite schema migration in `lib/services/library_database.dart` with `local_state`, `canonical_id`, `rating`, `rating_updated_at`, `play_count`, `play_events_outbox`, and `audio_profiles` tables
-- [ ] T008 [P] Define `CloudBackendRepository` abstract interface in `lib/cloud/cloud_backend_repository.dart`
-- [ ] T009 Configure app settings entries for sync server URL (custom domain), play-count threshold %, cache cap MB, and artist separators in `lib/models/settings.dart`
+- [x] T006 [P] Create shared Dart sync models (`CanonicalTrack`, `UserTrackState`, `PlayEvent`, `SyncDelta`) in `lib/cloud/models/`
+- [x] T007 [P] Extend local SQLite schema migration in `lib/services/library_database.dart` with `local_state`, `canonical_id`, `rating`, `rating_updated_at`, `play_count`, `play_events_outbox`, and `audio_profiles` tables
+- [x] T008 [P] Define `CloudBackendRepository` abstract interface in `lib/cloud/cloud_backend_repository.dart`
+- [x] T009 Configure app settings entries for sync server URL (custom domain), play-count threshold %, cache cap MB, and artist separators in `lib/models/settings.dart`
 
 **Checkpoint**: Local DB migration, shared models, and D1 schema ready — User Stories 1–6 can now proceed in parallel.
 

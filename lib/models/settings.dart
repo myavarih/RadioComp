@@ -155,6 +155,24 @@ String lyricsTranslationSaveToFromJson(Object? value) =>
 Object? readLyricsRomanize(Map<dynamic, dynamic> json, String key) =>
     json[key] ?? json['lyricsAiRomanize'];
 
+const defaultArtistSeparators = ['/', 'feat.', 'ft.', '&', ';', ','];
+
+const defaultArtistSeparatorExceptions = [
+  'AC/DC',
+  'Tyler, The Creator',
+  'Simon & Garfunkel',
+  'Florence + The Machine',
+  'Earth, Wind & Fire',
+  'Crosby, Stills, Nash & Young',
+  'Hall & Oates',
+];
+
+int playCountThresholdPercentFromJson(Object? value) =>
+    value is num && value.isFinite ? value.toInt().clamp(10, 100) : 50;
+
+int cacheCapMbFromJson(Object? value) =>
+    value is num && value.isFinite ? value.toInt().clamp(0, 1024 * 1024) : 5120;
+
 @JsonSerializable(explicitToJson: true)
 class AppSettings {
   static const String homeFeedProviderOff = '__off__';
@@ -572,6 +590,17 @@ class AppSettings {
   /// line. Off by default, so the line reads as sung.
   final bool playerLyricSnippetTranslation;
 
+  // RadioComp: VPN-free cloud sync, play-count threshold, cache cap, and
+  // multi-artist splitting configuration.
+  final String syncServerUrl;
+  @JsonKey(fromJson: playCountThresholdPercentFromJson)
+  final int playCountThresholdPercent;
+  final bool allowHalfStarRating;
+  @JsonKey(fromJson: cacheCapMbFromJson)
+  final int cacheCapMb;
+  final List<String> artistSeparators;
+  final List<String> artistSeparatorExceptions;
+
   const AppSettings({
     this.defaultService = '',
     this.audioQuality = 'LOSSLESS',
@@ -756,6 +785,12 @@ class AppSettings {
     this.playerShowVolume = true,
     this.playerShowLyricSnippet = false,
     this.playerLyricSnippetTranslation = false,
+    this.syncServerUrl = '',
+    this.playCountThresholdPercent = 50,
+    this.allowHalfStarRating = false,
+    this.cacheCapMb = 5120,
+    this.artistSeparators = defaultArtistSeparators,
+    this.artistSeparatorExceptions = defaultArtistSeparatorExceptions,
   });
 
   @JsonKey(includeFromJson: false, includeToJson: false)
@@ -961,6 +996,12 @@ class AppSettings {
     bool? playerShowVolume,
     bool? playerShowLyricSnippet,
     bool? playerLyricSnippetTranslation,
+    String? syncServerUrl,
+    int? playCountThresholdPercent,
+    bool? allowHalfStarRating,
+    int? cacheCapMb,
+    List<String>? artistSeparators,
+    List<String>? artistSeparatorExceptions,
   }) {
     return AppSettings(
       defaultService: defaultService ?? this.defaultService,
@@ -1199,6 +1240,14 @@ class AppSettings {
           playerShowLyricSnippet ?? this.playerShowLyricSnippet,
       playerLyricSnippetTranslation:
           playerLyricSnippetTranslation ?? this.playerLyricSnippetTranslation,
+      syncServerUrl: syncServerUrl ?? this.syncServerUrl,
+      playCountThresholdPercent:
+          playCountThresholdPercent ?? this.playCountThresholdPercent,
+      allowHalfStarRating: allowHalfStarRating ?? this.allowHalfStarRating,
+      cacheCapMb: cacheCapMb ?? this.cacheCapMb,
+      artistSeparators: artistSeparators ?? this.artistSeparators,
+      artistSeparatorExceptions:
+          artistSeparatorExceptions ?? this.artistSeparatorExceptions,
     );
   }
 

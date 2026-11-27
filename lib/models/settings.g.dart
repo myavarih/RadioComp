@@ -276,6 +276,24 @@ AppSettings _$AppSettingsFromJson(Map<String, dynamic> json) => AppSettings(
   playerShowLyricSnippet: json['playerShowLyricSnippet'] as bool? ?? false,
   playerLyricSnippetTranslation:
       json['playerLyricSnippetTranslation'] as bool? ?? false,
+  syncServerUrl: json['syncServerUrl'] as String? ?? '',
+  playCountThresholdPercent: json['playCountThresholdPercent'] == null
+      ? 50
+      : playCountThresholdPercentFromJson(json['playCountThresholdPercent']),
+  allowHalfStarRating: json['allowHalfStarRating'] as bool? ?? false,
+  cacheCapMb: json['cacheCapMb'] == null
+      ? 5120
+      : cacheCapMbFromJson(json['cacheCapMb']),
+  artistSeparators:
+      (json['artistSeparators'] as List<dynamic>?)
+          ?.map((e) => e as String)
+          .toList() ??
+      defaultArtistSeparators,
+  artistSeparatorExceptions:
+      (json['artistSeparatorExceptions'] as List<dynamic>?)
+          ?.map((e) => e as String)
+          .toList() ??
+      defaultArtistSeparatorExceptions,
 );
 
 Map<String, dynamic> _$AppSettingsToJson(
@@ -455,6 +473,12 @@ Map<String, dynamic> _$AppSettingsToJson(
   'playerShowVolume': instance.playerShowVolume,
   'playerShowLyricSnippet': instance.playerShowLyricSnippet,
   'playerLyricSnippetTranslation': instance.playerLyricSnippetTranslation,
+  'syncServerUrl': instance.syncServerUrl,
+  'playCountThresholdPercent': instance.playCountThresholdPercent,
+  'allowHalfStarRating': instance.allowHalfStarRating,
+  'cacheCapMb': instance.cacheCapMb,
+  'artistSeparators': instance.artistSeparators,
+  'artistSeparatorExceptions': instance.artistSeparatorExceptions,
 };
 
 const _$AutoMixEffectEnumMap = {
