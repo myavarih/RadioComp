@@ -1,13 +1,19 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/providers/library_song_reads.dart';
+import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/services/sqlite_helpers.dart' show normalizeLookupText;
 import 'package:mornye/utils/artist_utils.dart';
 
 /// Whether [item] is a song of the artist [artistKey] (a name as the
 /// database compares it): the album artist, or one of the names the song's
 /// artist tag lists.
-bool libraryItemCreditsArtist(UnifiedLibraryItem item, String artistKey) {
+bool libraryItemCreditsArtist(
+  UnifiedLibraryItem item,
+  String artistKey, {
+  List<String>? separators,
+  List<String>? exceptions,
+}) {
   final albumArtist =
       (item.historyItem?.albumArtist ?? item.localItem?.albumArtist ?? '')
           .trim();
@@ -15,6 +21,8 @@ bool libraryItemCreditsArtist(UnifiedLibraryItem item, String artistKey) {
   if (normalizeLookupText(owner) == artistKey) return true;
   return splitArtistNames(
     item.artistName,
+    separators: separators,
+    exceptions: exceptions,
   ).any((name) => normalizeLookupText(name) == artistKey);
 }
 
@@ -24,6 +32,12 @@ bool libraryItemCreditsArtist(UnifiedLibraryItem item, String artistKey) {
 final libraryArtistSongsProvider = FutureProvider.autoDispose
     .family<List<UnifiedLibraryItem>, String>((ref, artist) async {
       final includeLocal = watchLibrarySongs(ref);
+      final separators = ref.watch(
+        settingsProvider.select((s) => s.artistSeparators),
+      );
+      final exceptions = ref.watch(
+        settingsProvider.select((s) => s.artistSeparatorExceptions),
+      );
       final key = normalizeLookupText(artist);
       if (key.isEmpty) return const [];
       final songs = await readLibrarySongs(
@@ -32,6 +46,12 @@ final libraryArtistSongsProvider = FutureProvider.autoDispose
       );
       return [
         for (final song in songs)
-          if (libraryItemCreditsArtist(song, key)) song,
+          if (libraryItemCreditsArtist(
+            song,
+            key,
+            separators: separators,
+            exceptions: exceptions,
+          ))
+            song,
       ];
     });

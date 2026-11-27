@@ -3,13 +3,16 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:audio_service/audio_service.dart';
-import 'package:flutter/foundation.dart' show compute, visibleForTesting;
+import 'package:flutter/foundation.dart'
+    show ValueNotifier, compute, visibleForTesting;
 import 'package:flutter/widgets.dart'
     show AppLifecycleState, WidgetsBinding, WidgetsBindingObserver;
 import 'package:mornye/audio_suite/ab_loop_controller.dart';
 import 'package:mornye/audio_suite/nature_sounds_service.dart';
 import 'package:mornye/audio_suite/play_count_tracker.dart';
+import 'package:mornye/audio_suite/smart_shuffle_engine.dart';
 import 'package:mornye/cloud/cache_first_playback_controller.dart';
+import 'package:mornye/cloud/models/canonical_track.dart';
 import 'package:mornye/cloud/models/user_track_state.dart';
 import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/services/playback_notification.dart';
@@ -730,6 +733,7 @@ class MusicPlayerHandler extends BaseAudioHandler
             duration > Duration.zero &&
             current.duration != duration) {
           mediaItem.add(current.copyWith(duration: duration));
+          _playCountTracker.updateDuration(duration.inMilliseconds);
         }
       }),
       player.onPlayerComplete.listen((_) {
@@ -1371,6 +1375,11 @@ class MusicPlayerHandler extends BaseAudioHandler
     final readAt = _positionQueriedAt;
     _positionQueriedAt = null;
     _positionCheckDue = false;
+    final loopTargetMs = abLoop.targetSeekOnPosition(position.inMilliseconds);
+    if (loopTargetMs != null) {
+      unawaited(seek(Duration(milliseconds: loopTargetMs)));
+      return;
+    }
     _broadcastPosition(position, readAt: readAt);
     _autoMix.onPosition(position);
     _prefetch.onPosition(position);
@@ -1382,6 +1391,21 @@ class MusicPlayerHandler extends BaseAudioHandler
         _index < 0 ||
         _index >= _media.length) {
       return;
+    }
+    final durMs =
+        (_media[_index].duration ?? mediaItem.value?.duration ?? Duration.zero)
+            .inMilliseconds;
+    final cid = _playCountTracker.currentCanonicalId;
+    if (cid != null && durMs > 0) {
+      unawaited(
+        recordPlayPosition(
+          canonicalId: cid,
+          durationMs: durMs,
+          positionMs: position.inMilliseconds,
+          thresholdPercent: _settings.playCountThresholdPercent,
+          isPlaying: true,
+        ),
+      );
     }
 
     final now = DateTime.now();
@@ -1623,11 +1647,13 @@ class MusicPlayerHandler extends BaseAudioHandler
       for (var i = 0; i < _media.length; i++)
         if (i == start || !_media[i].autoplay) i,
     ];
-    final order = buildShuffledQueueOrder(
-      mediaCount: manual.length,
-      currentIndex: manual.indexOf(start),
-      random: _random,
-    );
+    final order = _settings.smartShuffleMode != 'true_random' && manual.length > 2
+        ? _buildSmartShuffleOrder(manual, start)
+        : buildShuffledQueueOrder(
+            mediaCount: manual.length,
+            currentIndex: manual.indexOf(start),
+            random: _random,
+          );
     _applyQueueOrder([
       ...order.map((index) => _queueItems[manual[index]]),
       for (var i = 0; i < _media.length; i++)
@@ -2211,7 +2237,21 @@ class MusicPlayerHandler extends BaseAudioHandler
     );
     _runtime.personalization.begin(_learningTrack(media));
     _playbackInstance++;
-    mediaItem.add(_toMediaItem(media));
+    final currentMediaItem = _toMediaItem(media);
+    mediaItem.add(currentMediaItem);
+    abLoop.clear();
+    final canonicalId = CanonicalTrack.deriveCanonicalId(
+      isrc: currentMediaItem.extras?['isrc']?.toString(),
+      artist: media.artist,
+      title: media.title,
+      durationMs: (media.duration ?? Duration.zero).inMilliseconds,
+    );
+    _playCountTracker.startTrack(
+      canonicalId: canonicalId,
+      durationMs: (media.duration ?? Duration.zero).inMilliseconds,
+      initialPositionMs: effectiveStartPosition.inMilliseconds,
+    );
+    unawaited(refreshCachedTrackStats());
     _lastBroadcastPosition = Duration.zero;
     _lastPositionBroadcastAt = null;
     _broadcastPosition(effectiveStartPosition, force: true);
@@ -2566,6 +2606,7 @@ class MusicPlayerHandler extends BaseAudioHandler
           final item = mediaItem.value;
           if (item != null) {
             mediaItem.add(item.copyWith(duration: d));
+            _playCountTracker.updateDuration(d.inMilliseconds);
           }
           return;
         }
@@ -2588,6 +2629,7 @@ class MusicPlayerHandler extends BaseAudioHandler
     if (sleep) {
       _sleepAtEndOfSong = false;
       _log.i('Song ended with the end-of-song sleep timer; pausing');
+      natureSounds.onSleepTimerTriggered();
     }
     if (_repeatMode == AudioServiceRepeatMode.one &&
         _index >= 0 &&
@@ -3034,8 +3076,70 @@ class MusicPlayerHandler extends BaseAudioHandler
       playFromMediaId(mediaItem.id);
 
   final PlayCountTracker _playCountTracker = PlayCountTracker();
+  final ValueNotifier<int> trackStatsRevision = ValueNotifier<int>(0);
+  final Map<String, ({double rating, int playCount})> _cachedTrackStats = {};
 
   PlayCountTracker get playCountTracker => _playCountTracker;
+
+  Future<void> refreshCachedTrackStats() async {
+    try {
+      final db = await LibraryDatabase.instance.database;
+      final rows = await db.query(
+        'user_track_state',
+        columns: ['canonical_id', 'rating', 'play_count'],
+      );
+      _cachedTrackStats.clear();
+      for (final row in rows) {
+        final cid = row['canonical_id'] as String?;
+        if (cid == null || cid.isEmpty) continue;
+        _cachedTrackStats[cid] = (
+          rating: (row['rating'] as num?)?.toDouble() ?? 0,
+          playCount: (row['play_count'] as num?)?.toInt() ?? 0,
+        );
+      }
+    } catch (_) {}
+  }
+
+  List<int> _buildSmartShuffleOrder(List<int> manual, int start) {
+    final startPos = manual.indexOf(start);
+    final rest = <int>[
+      for (var i = 0; i < manual.length; i++)
+        if (i != startPos) i,
+    ];
+    final mode = switch (_settings.smartShuffleMode) {
+      'favorites' => SmartShuffleMode.favoritesWeighted,
+      'recency' => SmartShuffleMode.recencyWeighted,
+      'least_played' => SmartShuffleMode.leastPlayed,
+      'album' => SmartShuffleMode.albumShuffle,
+      _ => SmartShuffleMode.trueRandom,
+    };
+    final shuffledRest = SmartShuffleEngine.shuffle<int>(
+      rest,
+      mode: mode,
+      random: _random,
+      describe: (manualIdx) {
+        final qIdx = manual[manualIdx];
+        final m = _media[qIdx];
+        final extras = qIdx < _queueItems.length ? _queueItems[qIdx].extras : null;
+        final cid = CanonicalTrack.deriveCanonicalId(
+          isrc: extras?['isrc']?.toString(),
+          artist: m.artist,
+          title: m.title,
+          durationMs: (m.duration ?? Duration.zero).inMilliseconds,
+        );
+        final stats = _cachedTrackStats[cid];
+        return ShuffleCandidate(
+          id: cid,
+          artist: m.artist,
+          album: m.album,
+          rating: stats?.rating ?? 0,
+          playCount: stats?.playCount ?? 0,
+          trackNumber: (extras?['trackNumber'] as num?)?.toInt() ?? 0,
+        );
+      },
+    );
+    return [if (startPos >= 0) startPos, ...shuffledRest];
+  }
 
   /// Updates [PlayCountTracker] with the latest playback position and writes a
   /// [PlayEvent] to `play_events_outbox` + increments local `play_count` when
@@ -3057,22 +3161,37 @@ class MusicPlayerHandler extends BaseAudioHandler
     if (event == null) return false;
     try {
       final db = await LibraryDatabase.instance.database;
+      final nowIso = event.playedAt.toUtc().toIso8601String();
       await db.insert('play_events_outbox', {
         'event_id': event.eventId,
         'canonical_id': event.canonicalId,
         'device_id': event.deviceId,
-        'played_at': event.playedAt.toUtc().toIso8601String(),
+        'played_at': nowIso,
         'listen_ratio': event.listenRatio,
         'synced': 0,
       });
-      await db.rawUpdate(
+      final updated = await db.rawUpdate(
         'UPDATE user_track_state SET play_count = play_count + 1, updated_at = ? WHERE canonical_id = ?',
-        [event.playedAt.toUtc().toIso8601String(), canonicalId],
+        [nowIso, canonicalId],
       );
+      if (updated == 0) {
+        await db.insert('user_track_state', {
+          'canonical_id': canonicalId,
+          'play_count': 1,
+          'local_state': 'downloaded',
+          'updated_at': nowIso,
+        });
+      }
       await db.rawUpdate(
         'UPDATE library SET play_count = play_count + 1, last_played_at = ? WHERE canonical_id = ?',
-        [event.playedAt.toUtc().toIso8601String(), canonicalId],
+        [nowIso, canonicalId],
       );
+      final prev = _cachedTrackStats[canonicalId];
+      _cachedTrackStats[canonicalId] = (
+        rating: prev?.rating ?? 0,
+        playCount: (prev?.playCount ?? 0) + 1,
+      );
+      trackStatsRevision.value++;
       return true;
     } catch (_) {
       return false;

@@ -16,11 +16,18 @@ import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/song_lyrics_offset_provider.dart';
 import 'package:mornye/routes/now_playing_route.dart';
+import 'package:mornye/screens/car_mode_screen.dart';
 import 'package:mornye/screens/equalizer_screen.dart';
+import 'package:mornye/screens/look_and_feel_screen.dart';
 import 'package:mornye/screens/lyrics_share_screen.dart';
 import 'package:mornye/theme/cover_palette.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/player_artwork_theme.dart';
+import 'package:mornye/theme/skins/skin_models.dart';
+import 'package:mornye/theme/skins/skin_provider.dart';
+import 'package:mornye/widgets/ambient_and_loop_sheet.dart';
+import 'package:mornye/widgets/now_playing_command_dock.dart';
+import 'package:mornye/widgets/song_deep_info_sheet.dart';
 import 'package:mornye/utils/file_access.dart';
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/utils/lyrics_parser.dart';
@@ -29,7 +36,6 @@ import 'package:mornye/utils/synced_lyrics_scroll.dart';
 import 'package:mornye/utils/view_display.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
-import 'package:mornye/audio_suite/nature_sounds_service.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/expressive_icon_button.dart';
@@ -448,7 +454,13 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
     }
 
     final source = mediaItem.extras?['source']?.toString() ?? '';
-    final materialBackdrop = !mornye && fullScreenCover;
+    final skinLayout = ref.watch(skinProvider.select((s) => s.playerLayout));
+    final effectiveFullScreenCover = switch (skinLayout) {
+      NowPlayingLayoutId.fullArt => true,
+      NowPlayingLayoutId.classic => fullScreenCover,
+      _ => false,
+    };
+    final materialBackdrop = !mornye && effectiveFullScreenCover;
     // Two-pane landscape keeps its side-by-side cover over the blurred surface.
     final materialFullScreen =
         materialBackdrop &&
@@ -478,7 +490,10 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
         motionArtwork == null || (motionRatio != null && motionRatio >= 0.95);
     // Motion artwork is always full-bleed in Mornye; still covers follow the
     // cover style setting through the same layout, as a square video would.
-    final fullBleed = mornye && (motionArtwork != null || fullScreenCover);
+    final fullBleed =
+        mornye &&
+        ((skinLayout == NowPlayingLayoutId.classic && motionArtwork != null) ||
+            effectiveFullScreenCover);
     final screen = MediaQuery.sizeOf(context);
     // A still cover is cropped at the sides to reach down to the title, as
     // in the Material full-screen style; landscape keeps the square card,
@@ -666,113 +681,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
               tooltip: 'A-B Loop & Nature Sounds',
               color: overCover || mornye ? Colors.white : null,
               icon: const AppIcon(Icons.spa_outlined),
-              onPressed: () {
-                final handler = ref.read(musicPlayerRuntimeProvider).handler;
-                if (handler == null) return;
-                showModalBottomSheet<void>(
-                  context: context,
-                  builder: (sheetCtx) => ListenableBuilder(
-                    listenable: handler.natureSounds,
-                    builder: (sheetCtx, _) {
-                      final ns = handler.natureSounds;
-                      final ab = handler.abLoop;
-                      return SafeArea(
-                        child: Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'A–B Section Loop',
-                                style: Theme.of(sheetCtx).textTheme.titleMedium,
-                              ),
-                              const SizedBox(height: 8),
-                              Wrap(
-                                spacing: 8,
-                                children: [
-                                  OutlinedButton(
-                                    onPressed: () {
-                                      final posMs = handler
-                                          .playbackState
-                                          .value
-                                          .position
-                                          .inMilliseconds;
-                                      ab.setPointA(posMs);
-                                    },
-                                    child: Text(
-                                      ab.pointAMs == null
-                                          ? 'Set Point A'
-                                          : 'A: ${(ab.pointAMs! / 1000).toStringAsFixed(1)}s',
-                                    ),
-                                  ),
-                                  OutlinedButton(
-                                    onPressed: () {
-                                      final posMs = handler
-                                          .playbackState
-                                          .value
-                                          .position
-                                          .inMilliseconds;
-                                      ab.setPointB(posMs);
-                                    },
-                                    child: Text(
-                                      ab.pointBMs == null
-                                          ? 'Set Point B'
-                                          : 'B: ${(ab.pointBMs! / 1000).toStringAsFixed(1)}s',
-                                    ),
-                                  ),
-                                  if (ab.pointAMs != null)
-                                    TextButton(
-                                      onPressed: ab.clear,
-                                      child: const Text('Clear'),
-                                    ),
-                                ],
-                              ),
-                              const SizedBox(height: 16),
-                              Text(
-                                'Nature Sounds Ambient Mixer',
-                                style: Theme.of(sheetCtx).textTheme.titleMedium,
-                              ),
-                              const SizedBox(height: 8),
-                              Wrap(
-                                spacing: 8,
-                                children: [
-                                  for (final preset in NatureSoundPreset.values)
-                                    FilterChip(
-                                      selected:
-                                          ns.activePreset == preset &&
-                                          ns.isPlaying,
-                                      label: Text(preset.label),
-                                      onSelected: (selected) {
-                                        if (selected) {
-                                          ns.selectPreset(preset);
-                                        } else {
-                                          ns.stop();
-                                        }
-                                      },
-                                    ),
-                                ],
-                              ),
-                              Slider(
-                                value: ns.volume,
-                                onChanged: ns.setVolume,
-                              ),
-                              SwitchListTile(
-                                contentPadding: EdgeInsets.zero,
-                                title: const Text(
-                                  'Keep Nature Sounds on Sleep Timer',
-                                ),
-                                value: ns.keepPlayingOnSleepTimer,
-                                onChanged: ns.setKeepPlayingOnSleepTimer,
-                              ),
-                            ],
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                );
-              },
+              onPressed: () => showAmbientAndAbLoopSheet(context, ref),
             ),
             if (!mornye) ...[
               LinkDevicesButton(color: overCover ? Colors.white : null),
@@ -892,6 +801,11 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
+                      if (_currentPage == 0 && !_lyricsImmersive)
+                        NowPlayingCommandDock(
+                          mediaItem: mediaItem,
+                          overDarkSurface: mornye || overCover,
+                        ),
                       if (mornye && !_landscape)
                         FractionallySizedBox(
                           widthFactor: 0.72,
@@ -1668,7 +1582,55 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
             // The list scrolls under its fixed title on a short screen.
             builder: (sheetContext) => SingleChildScrollView(
               padding: const EdgeInsets.only(bottom: 16),
-              child: SettingsGroup(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                    child: GridView.count(
+                      crossAxisCount: 3,
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      mainAxisSpacing: 8,
+                      crossAxisSpacing: 8,
+                      childAspectRatio: 1.5,
+                      children: [
+                        for (final tile in const [
+                          ('lookAndFeel', Icons.album_rounded, 'Stage Skin'),
+                          ('ambientLoop', Icons.spa_rounded, 'Ambience / A–B'),
+                          ('tempo', Icons.auto_awesome_rounded, 'Vibe / Speed'),
+                          ('songFacts', Icons.lightbulb_outline_rounded, 'Facts & Tags'),
+                          ('smartShuffle', Icons.shuffle_on_outlined, 'Smart Shuffle'),
+                          ('carMode', Icons.directions_car_rounded, 'Driving Mode'),
+                        ])
+                          Material(
+                            color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.65),
+                            borderRadius: BorderRadius.circular(14),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(14),
+                              onTap: () => Navigator.of(sheetContext).pop(tile.$1),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(tile.$2, size: 20, color: colorScheme.primary),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    tile.$3,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  SettingsGroup(
                 children: [
                   if ((mediaItem.album ?? '').trim().isNotEmpty)
                     SettingsItem(
@@ -1751,6 +1713,8 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                   ),
                 ],
               ),
+                ],
+              ),
             ),
           );
     if (!mounted || !context.mounted) return;
@@ -1798,6 +1762,21 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
         break;
       case 'sleepTimer':
         await _showSleepTimerSheet(context, controller, colorScheme);
+        break;
+      case 'ambientLoop':
+        await showAmbientAndAbLoopSheet(context, ref);
+        break;
+      case 'songFacts':
+        await showSongDeepInfoSheet(context, ref, mediaItem);
+        break;
+      case 'smartShuffle':
+        await showSmartShuffleSheet(context, ref);
+        break;
+      case 'lookAndFeel':
+        await pushPage<void>(context, (_) => const LookAndFeelScreen());
+        break;
+      case 'carMode':
+        await pushPage<void>(context, (_) => const CarModeScreen());
         break;
       case 'equalizer':
         await pushPage<void>(context, (_) => const EqualizerScreen());

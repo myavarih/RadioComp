@@ -25,7 +25,7 @@ enum NowPlayingLayoutId {
   const NowPlayingLayoutId(this.displayName);
 }
 
-enum SkinColorMode { system, dynamicAlbum, customAccent }
+enum SkinColorMode { system, dynamicAlbum, amoledBlack, customAccent }
 
 /// Persisted user skin configuration.
 class RadioCompSkinConfig {

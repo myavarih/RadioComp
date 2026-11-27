@@ -173,6 +173,17 @@ int playCountThresholdPercentFromJson(Object? value) =>
 int cacheCapMbFromJson(Object? value) =>
     value is num && value.isFinite ? value.toInt().clamp(0, 1024 * 1024) : 5120;
 
+const smartShuffleModes = [
+  'true_random',
+  'favorites',
+  'recency',
+  'least_played',
+  'album',
+];
+
+String smartShuffleModeFromJson(Object? value) =>
+    value is String && smartShuffleModes.contains(value) ? value : 'true_random';
+
 @JsonSerializable(explicitToJson: true)
 class AppSettings {
   static const String homeFeedProviderOff = '__off__';
@@ -600,6 +611,8 @@ class AppSettings {
   final int cacheCapMb;
   final List<String> artistSeparators;
   final List<String> artistSeparatorExceptions;
+  @JsonKey(fromJson: smartShuffleModeFromJson)
+  final String smartShuffleMode;
 
   const AppSettings({
     this.defaultService = '',
@@ -791,6 +804,7 @@ class AppSettings {
     this.cacheCapMb = 5120,
     this.artistSeparators = defaultArtistSeparators,
     this.artistSeparatorExceptions = defaultArtistSeparatorExceptions,
+    this.smartShuffleMode = 'true_random',
   });
 
   @JsonKey(includeFromJson: false, includeToJson: false)
@@ -1002,6 +1016,7 @@ class AppSettings {
     int? cacheCapMb,
     List<String>? artistSeparators,
     List<String>? artistSeparatorExceptions,
+    String? smartShuffleMode,
   }) {
     return AppSettings(
       defaultService: defaultService ?? this.defaultService,
@@ -1248,6 +1263,7 @@ class AppSettings {
       artistSeparators: artistSeparators ?? this.artistSeparators,
       artistSeparatorExceptions:
           artistSeparatorExceptions ?? this.artistSeparatorExceptions,
+      smartShuffleMode: smartShuffleMode ?? this.smartShuffleMode,
     );
   }
 

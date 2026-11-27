@@ -9,7 +9,10 @@ import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/routes/now_playing_route.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/skins/skin_models.dart';
+import 'package:mornye/theme/skins/skin_provider.dart';
 import 'package:mornye/utils/playback_seek_preview.dart';
+import 'package:mornye/widgets/player_skins/player_skin_layouts.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/player_compact_bar.dart';
 import 'package:mornye/widgets/player_gesture_regions.dart';
@@ -94,6 +97,30 @@ class MaterialPlayerLayout extends StatelessWidget {
                         final resting =
                             !ref.watch(playbackPlayingProvider) &&
                             !ref.watch(playbackLoadingProvider);
+                        final skinLayout = ref.watch(
+                          skinProvider.select((s) => s.playerLayout),
+                        );
+                        if (skinLayout != NowPlayingLayoutId.classic &&
+                            artwork != null) {
+                          final pos = ref.watch(playbackPositionProvider);
+                          final durMs =
+                              mediaItem.duration?.inMilliseconds ?? 0;
+                          final ratio = durMs > 0
+                              ? (pos.inMilliseconds / durMs).clamp(0.0, 1.0)
+                              : 0.0;
+                          return SizedBox(
+                            width: artSize,
+                            height: artSize,
+                            child: PlayerSkinStage(
+                              layout: skinLayout,
+                              title: mediaItem.title,
+                              artist: mediaItem.artist ?? '',
+                              isPlaying: !resting,
+                              progress: ratio,
+                              artwork: artwork,
+                            ),
+                          );
+                        }
                         // The cover is as large as a panel, so it settles
                         // on the slow spatial spring, which stops at its
                         // size; reduced motion changes it at once.

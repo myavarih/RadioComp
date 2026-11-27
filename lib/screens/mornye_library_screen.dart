@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/cloud/models/user_track_state.dart';
+import 'package:mornye/cloud/unified_library_cache_store.dart';
 import 'package:mornye/controllers/clickable_metadata.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/home_pin.dart';
@@ -533,7 +534,19 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen> {
                   ),
                 ),
               ),
-            if (_overview && _query.isEmpty)
+            if (_overview && _query.isEmpty && _localStateFilter != null)
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(
+                  24 + listInset,
+                  0,
+                  24 + listInset,
+                  20,
+                ),
+                sliver: SliverToBoxAdapter(
+                  child: _LocalStateFilterResults(filter: _localStateFilter!),
+                ),
+              ),
+            if (_overview && _query.isEmpty && _localStateFilter == null)
               SliverPadding(
                 // Rows center at the reading width on tablets.
                 padding: EdgeInsets.fromLTRB(
@@ -957,5 +970,68 @@ class _LibraryBrowseArtworkState extends State<_LibraryBrowseArtwork> {
             placeholder: fallback,
             songFile: stored ? entry.samplePath : null,
           );
+  }
+}
+
+class _LocalStateFilterResults extends StatelessWidget {
+  final LocalTrackState filter;
+
+  const _LocalStateFilterResults({required this.filter});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return FutureBuilder<List<UserTrackState>>(
+      future: () async {
+        final db = await LibraryDatabase.instance.database;
+        return UnifiedLibraryCacheStore.listByLocalState(db, filter: filter);
+      }(),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Padding(
+            padding: EdgeInsets.symmetric(vertical: 24),
+            child: Center(child: CircularProgressIndicator()),
+          );
+        }
+        final items = snapshot.data ?? const [];
+        if (items.isEmpty) {
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: 24),
+            child: Text(
+              'No ${filter.dbValue.replaceAll('_', ' ')} tracks yet.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: scheme.onSurfaceVariant),
+            ),
+          );
+        }
+        return Column(
+          children: [
+            for (final item in items)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: LocalStateBadge(state: item.localState, size: 20),
+                title: Text(
+                  item.canonicalId,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                subtitle: Text(
+                  item.localFilePath ?? item.localState.dbValue,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: scheme.onSurfaceVariant),
+                ),
+                trailing: Text(
+                  '${item.rating.toStringAsFixed(1)}★ • ${item.playCount}▶',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
   }
 }

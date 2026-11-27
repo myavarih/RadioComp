@@ -26,9 +26,17 @@ class PlayCountTracker {
   int get thresholdPercent => _thresholdPercent;
   int get elapsedMs => _elapsedMs;
   bool get countedThisCycle => _countedThisCycle;
+  String? get currentCanonicalId => _canonicalId;
 
   set thresholdPercent(int value) {
     _thresholdPercent = value.clamp(10, 100);
+  }
+
+  /// Updates track duration once decoded without resetting elapsed listening time.
+  void updateDuration(int durationMs) {
+    if (durationMs > 0) {
+      _durationMs = durationMs;
+    }
   }
 
   /// Starts tracking a new track (or restarts for a new play cycle).

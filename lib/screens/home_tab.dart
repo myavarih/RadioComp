@@ -28,6 +28,7 @@ import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart';
 import 'package:mornye/widgets/mornye_album_pick.dart';
 import 'package:mornye/widgets/mornye_mix_banner.dart';
+import 'package:mornye/widgets/sonic_pulse_hero_deck.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/decorative_phase.dart';
@@ -1074,6 +1075,12 @@ class _HomeTabState extends ConsumerState<HomeTab>
                   !_searchingLibrary &&
                   !homeFeedDisabled)
                 _buildBrowseSliver(),
+              if (_showsHome && !hasSearchInput && !_searchingLibrary)
+                SliverToBoxAdapter(
+                  child: SonicPulseHeroDeck(
+                    horizontalInset: homeContentInset(context),
+                  ),
+                ),
               _buildHomeSectionsSliver(sectionMotion),
               if (showExplore) _buildExploreSliver(colorScheme: colorScheme),
               if (showExploreLoading) _buildExploreLoadingSliver(),

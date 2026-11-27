@@ -57,6 +57,16 @@ class SkinNotifier extends Notifier<RadioCompSkinConfig> {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setInt(_colorModeKey, mode.index);
   }
+
+  Future<void> setCustomAccent(int argb) async {
+    state = state.copyWith(
+      colorMode: SkinColorMode.customAccent,
+      customAccentArgb: argb,
+    );
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_colorModeKey, SkinColorMode.customAccent.index);
+    await prefs.setInt(_accentKey, argb);
+  }
 }
 
 final skinProvider = NotifierProvider<SkinNotifier, RadioCompSkinConfig>(

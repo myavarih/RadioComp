@@ -7,7 +7,10 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/routes/now_playing_route.dart';
+import 'package:mornye/theme/skins/skin_models.dart';
+import 'package:mornye/theme/skins/skin_provider.dart';
 import 'package:mornye/utils/playback_seek_preview.dart';
+import 'package:mornye/widgets/player_skins/player_skin_layouts.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart';
 import 'package:mornye/widgets/mornye_landscape_player.dart';
 import 'package:mornye/widgets/mornye_player_background.dart';
@@ -144,9 +147,33 @@ class MornyePlayerLayout extends ConsumerWidget {
           ),
           child: PlayerTransitionArtwork(
             artworkKey: artworkKeys.expanded,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(12),
-              child: motionArtwork,
+            child: Consumer(
+              builder: (context, ref, _) {
+                final skinLayout = ref.watch(
+                  skinProvider.select((s) => s.playerLayout),
+                );
+                if (skinLayout != NowPlayingLayoutId.classic &&
+                    skinLayout != NowPlayingLayoutId.fullArt) {
+                  final playing = ref.watch(playbackPlayingProvider);
+                  final pos = ref.watch(playbackPositionProvider);
+                  final durMs = mediaItem.duration?.inMilliseconds ?? 0;
+                  final ratio = durMs > 0
+                      ? (pos.inMilliseconds / durMs).clamp(0.0, 1.0)
+                      : 0.0;
+                  return PlayerSkinStage(
+                    layout: skinLayout,
+                    title: mediaItem.title,
+                    artist: mediaItem.artist ?? '',
+                    isPlaying: playing,
+                    progress: ratio,
+                    artwork: motionArtwork,
+                  );
+                }
+                return ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: motionArtwork,
+                );
+              },
             ),
           ),
         );

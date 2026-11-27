@@ -783,6 +783,9 @@ class SettingsNotifier extends Notifier<AppSettings> {
   void setSyncServerUrl(String url) =>
       _commit(state.copyWith(syncServerUrl: url.trim()));
 
+  void setSmartShuffleMode(String mode) =>
+      _commit(state.copyWith(smartShuffleMode: smartShuffleModeFromJson(mode)));
+
   void setAutoplayPersonalization(bool enabled) =>
       _commit(state.copyWith(autoplayPersonalization: enabled));
 

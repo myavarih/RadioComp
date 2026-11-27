@@ -10,6 +10,8 @@ import 'package:mornye/providers/profile_overview_provider.dart'
     show profileTraitsProvider;
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/user_profile_provider.dart';
+import 'package:mornye/screens/look_and_feel_screen.dart';
+import 'package:mornye/screens/radiocomp_studio_screen.dart';
 import 'package:mornye/screens/settings/profile_settings_page.dart';
 import 'package:mornye/screens/settings/profile_share_screen.dart'
     show profileTraitLine;
@@ -1057,6 +1059,43 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
                 samplesBackdrop: false,
                 onChanged: (value) => setState(() => _query = value),
                 onClear: () => setState(() => _query = ''),
+              ),
+            ),
+          ),
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                tokens.gapLg + wideInset,
+                2,
+                tokens.gapLg + wideInset,
+                10,
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: FilledButton.tonalIcon(
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const RadioCompStudioScreen(),
+                        ),
+                      ),
+                      icon: const Icon(Icons.hub_rounded, size: 18),
+                      label: const Text('Studio & Discovery'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: FilledButton.tonalIcon(
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const LookAndFeelScreen(),
+                        ),
+                      ),
+                      icon: const Icon(Icons.style_rounded, size: 18),
+                      label: const Text('Look & Feel Hub'),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),

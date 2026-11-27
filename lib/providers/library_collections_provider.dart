@@ -972,9 +972,98 @@ class LibraryCollectionsNotifier extends Notifier<LibraryCollectionsState> {
     );
     if (ref.mounted) {
       ref.invalidate(trackRatingProvider(canonicalId));
+      ref.invalidate(trackStatsProvider(canonicalId));
+    }
+  }
+
+  /// Updates personal tags, note, and/or offline pin state for [canonicalId].
+  Future<void> setTrackTagsAndNote(
+    String canonicalId, {
+    List<String>? tags,
+    String? note,
+    bool? pinned,
+  }) async {
+    final now = DateTime.now().toUtc().toIso8601String();
+    final db = await LibraryDatabase.instance.database;
+    final values = <String, Object?>{
+      'updated_at': now,
+      if (tags != null) 'personal_tags': jsonEncode(tags),
+      'note': ?note,
+      if (pinned != null) 'pinned': pinned ? 1 : 0,
+    };
+    final updated = await db.update(
+      'user_track_state',
+      values,
+      where: 'canonical_id = ?',
+      whereArgs: [canonicalId],
+    );
+    if (updated == 0) {
+      await db.insert('user_track_state', {
+        'canonical_id': canonicalId,
+        'local_state': 'downloaded',
+        ...values,
+      });
+    }
+    if (pinned != null) {
+      await db.update(
+        'library',
+        {'pinned': pinned ? 1 : 0},
+        where: 'canonical_id = ?',
+        whereArgs: [canonicalId],
+      );
+    }
+    if (ref.mounted) {
+      ref.invalidate(trackStatsProvider(canonicalId));
     }
   }
 }
+
+typedef TrackStatsSummary = ({
+  double rating,
+  int playCount,
+  List<String> tags,
+  String? note,
+  bool pinned,
+});
+
+final trackStatsProvider = FutureProvider.autoDispose
+    .family<TrackStatsSummary, String>((ref, canonicalId) async {
+      final handler = ref.watch(musicPlayerRuntimeProvider).handler;
+      if (handler != null) {
+        void listener() => ref.invalidateSelf();
+        handler.trackStatsRevision.addListener(listener);
+        ref.onDispose(() => handler.trackStatsRevision.removeListener(listener));
+      }
+      if (canonicalId.isEmpty) {
+        return (rating: 0.0, playCount: 0, tags: <String>[], note: null, pinned: false);
+      }
+      final db = await LibraryDatabase.instance.database;
+      final rows = await db.query(
+        'user_track_state',
+        columns: ['rating', 'play_count', 'personal_tags', 'note', 'pinned'],
+        where: 'canonical_id = ?',
+        whereArgs: [canonicalId],
+        limit: 1,
+      );
+      if (rows.isEmpty) {
+        return (rating: 0.0, playCount: 0, tags: <String>[], note: null, pinned: false);
+      }
+      final row = rows.first;
+      var tags = <String>[];
+      try {
+        final decoded = jsonDecode(row['personal_tags'] as String? ?? '[]');
+        if (decoded is List) {
+          tags = decoded.map((e) => e.toString()).where((s) => s.isNotEmpty).toList();
+        }
+      } catch (_) {}
+      return (
+        rating: (row['rating'] as num?)?.toDouble() ?? 0.0,
+        playCount: (row['play_count'] as num?)?.toInt() ?? 0,
+        tags: tags,
+        note: row['note'] as String?,
+        pinned: (row['pinned'] as num?)?.toInt() == 1,
+      );
+    });
 
 final trackRatingProvider = FutureProvider.autoDispose.family<double, String>((
   ref,

@@ -44,6 +44,10 @@ void main() {
   testWidgets('LookAndFeelScreen switches surface skins and layouts', (
     tester,
   ) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.0;
+    addTearDown(tester.view.reset);
+
     await tester.pumpWidget(
       const ProviderScope(
         child: MaterialApp(home: LookAndFeelScreen()),
