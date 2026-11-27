@@ -96,6 +96,7 @@ abstract final class LibrarySchema {
     await _createSources(db);
     await _createLookupSummary(db);
     await _createState(db);
+    await ensureRadioCompSchema(db);
     final ftsAvailable = await createSearchFts(db);
     _log.i('Library database schema created with indexes');
     return ftsAvailable;
@@ -495,6 +496,74 @@ abstract final class LibrarySchema {
         'library_path_keys',
       );
     }
+    await ensureRadioCompSchema(db);
+  }
+
+  /// Idempotently adds RadioComp sync, rating, play-event, and audio-profile
+  /// columns and tables without bumping [version] (preserving native Rust
+  /// ingestion schema compatibility).
+  static Future<void> ensureRadioCompSchema(Database db) async {
+    for (final column in const [
+      ('local_state', "TEXT NOT NULL DEFAULT 'downloaded'"),
+      ('canonical_id', 'TEXT'),
+      ('cached_bytes', 'INTEGER NOT NULL DEFAULT 0'),
+      ('rating', 'REAL NOT NULL DEFAULT 0'),
+      ('rating_updated_at', 'TEXT'),
+      ('play_count', 'INTEGER NOT NULL DEFAULT 0'),
+      ('pinned', 'INTEGER NOT NULL DEFAULT 0'),
+      ('last_played_at', 'TEXT'),
+    ]) {
+      await sqlite.addColumnIfMissing(db, 'library', column.$1, column.$2);
+    }
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_library_canonical_id ON library(canonical_id)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_library_local_state ON library(local_state)',
+    );
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS user_track_state (
+        canonical_id TEXT PRIMARY KEY,
+        title TEXT NOT NULL DEFAULT '',
+        artist_name TEXT NOT NULL DEFAULT '',
+        album_name TEXT NOT NULL DEFAULT '',
+        duration_ms INTEGER NOT NULL DEFAULT 0,
+        cover_url TEXT,
+        rating REAL NOT NULL DEFAULT 0,
+        rating_updated_at TEXT,
+        play_count INTEGER NOT NULL DEFAULT 0,
+        liked INTEGER NOT NULL DEFAULT 0,
+        pinned INTEGER NOT NULL DEFAULT 0,
+        personal_tags TEXT NOT NULL DEFAULT '[]',
+        note TEXT,
+        local_state TEXT NOT NULL DEFAULT 'cloud_only',
+        local_file_path TEXT,
+        cached_bytes INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS play_events_outbox (
+        event_id TEXT PRIMARY KEY,
+        canonical_id TEXT NOT NULL,
+        device_id TEXT NOT NULL,
+        played_at TEXT NOT NULL,
+        listen_ratio REAL NOT NULL,
+        synced INTEGER NOT NULL DEFAULT 0
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS audio_profiles (
+        output_type TEXT PRIMARY KEY,
+        eq_bands_json TEXT NOT NULL DEFAULT '[]',
+        auto_eq_id TEXT,
+        spatial_3d_level REAL NOT NULL DEFAULT 0,
+        tempo REAL NOT NULL DEFAULT 1.0,
+        pitch REAL NOT NULL DEFAULT 0.0,
+        reverb_enabled INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT
+      )
+    ''');
   }
 
   static Future<void> migrateIosContainerPaths(Database db) async {
