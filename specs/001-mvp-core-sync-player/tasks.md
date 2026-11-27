@@ -122,13 +122,13 @@ description: "Actionable, dependency-ordered task list for MVP Core Sync, Cache-
 
 **Independent Test**: Import `.poweramp-backup` + untagged `Track01.mp3`; verify ratings/plays/playlists import cleanly, `Track01.mp3` matches canonical metadata, and Quality Upgrader preserves stats after FLAC swap.
 
-- [ ] T041 [P] [US6] Implement `PowerampBackupImporter` in `lib/importers/poweramp_backup_importer.dart` (unzip `.poweramp-backup` via `archive`, query SQLite tables for playlists, 1–5 star ratings, and play counts)
-- [ ] T042 [P] [US6] Extend `lib/services/m3u_playlist_service.dart` to parse Poweramp `#EXT-X-RATING:[0-5]` directives
-- [ ] T043 [P] [US6] Implement `TagStatsReader` in `lib/importers/tag_stats_reader.dart` (read embedded ID3 `POPM` and Vorbis/FLAC `RATING` / `PLAY_COUNT` tags during local scan)
-- [ ] T044 [P] [US6] Implement `LastfmHistoryImporter` in `lib/importers/lastfm_history_importer.dart` (pull `user.getTopTracks` / loved tracks to seed play counts)
-- [ ] T045 [US6] Implement 3-tier `LocalFileMatcher` in `lib/importers/local_file_matcher.dart` (1: normalized tags/filename → 2: Chromaprint/AcoustID audio fingerprinting → 3: Mornye recognition fallback) with cross-device ISRC linking
-- [ ] T046 [US6] Implement `QualityUpgraderService` in `lib/importers/quality_upgrader_service.dart` (flag low-bitrate local files, download high-res replacement, rebind file path while preserving rating, play count, playlists, and notes)
-- [ ] T047 [US6] Build unified "Import & Match" wizard UI in `lib/screens/import_wizard_screen.dart`
+- [x] T041 [P] [US6] Implement `PowerampBackupImporter` in `lib/importers/poweramp_backup_importer.dart` (unzip `.poweramp-backup` via `archive`, query SQLite tables for playlists, 1–5 star ratings, and play counts)
+- [x] T042 [P] [US6] Extend `lib/services/m3u_playlist_service.dart` to parse Poweramp `#EXT-X-RATING:[0-5]` directives
+- [x] T043 [P] [US6] Implement `TagStatsReader` in `lib/importers/tag_stats_reader.dart` (read embedded ID3 `POPM` and Vorbis/FLAC `RATING` / `PLAY_COUNT` tags during local scan)
+- [x] T044 [P] [US6] Implement `LastfmHistoryImporter` in `lib/importers/lastfm_history_importer.dart` (pull `user.getTopTracks` / loved tracks to seed play counts)
+- [x] T045 [US6] Implement 3-tier `LocalFileMatcher` in `lib/importers/local_file_matcher.dart` (1: normalized tags/filename → 2: Chromaprint/AcoustID audio fingerprinting → 3: Mornye recognition fallback) with cross-device ISRC linking
+- [x] T046 [US6] Implement `QualityUpgraderService` in `lib/importers/quality_upgrader_service.dart` (flag low-bitrate local files, download high-res replacement, rebind file path while preserving rating, play count, playlists, and notes)
+- [x] T047 [US6] Build unified "Import & Match" wizard UI in `lib/screens/import_wizard_screen.dart`
 
 ---
 

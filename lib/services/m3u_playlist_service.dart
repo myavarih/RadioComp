@@ -49,18 +49,31 @@ class M3uPlaylistService {
   static List<({Track track, String path})> parseM3uEntries(
     String content, {
     int? idSeed,
-  }) {
-    final tracks = <({Track track, String path})>[];
+  }) => [
+    for (final entry in parseM3uEntriesWithRatings(content, idSeed: idSeed))
+      (track: entry.track, path: entry.path),
+  ];
+
+  /// Parses M3U/M3U8 entries including Poweramp `#EXT-X-RATING:[0-5]` directives.
+  static List<({Track track, String path, double rating})>
+  parseM3uEntriesWithRatings(String content, {int? idSeed}) {
+    final tracks = <({Track track, String path, double rating})>[];
     final lines = content.split(RegExp(r'\r\n|\r|\n'));
     final baseId = idSeed ?? DateTime.now().millisecondsSinceEpoch;
 
     int? pendingDuration;
     String? pendingDisplay;
+    double pendingRating = 0;
 
     for (final rawLine in lines) {
       final line = rawLine.trim();
       if (line.isEmpty) continue;
 
+      if (line.startsWith('#EXT-X-RATING:')) {
+        final raw = line.substring('#EXT-X-RATING:'.length).trim();
+        pendingRating = (double.tryParse(raw) ?? 0).clamp(0.0, 5.0);
+        continue;
+      }
       if (line.startsWith('#EXTINF:')) {
         final body = line.substring('#EXTINF:'.length);
         final commaIdx = body.indexOf(',');
@@ -98,10 +111,12 @@ class M3uPlaylistService {
             coverUrl: null,
           ),
           path: line,
+          rating: pendingRating,
         ));
       }
       pendingDuration = null;
       pendingDisplay = null;
+      pendingRating = 0;
     }
 
     _log.i('Parsed ${tracks.length} tracks from M3U');
