@@ -22,6 +22,7 @@ import 'package:mornye/widgets/player_lyrics.dart';
 import 'package:mornye/widgets/player_lyrics_controls.dart';
 import 'package:mornye/widgets/player_metadata_title.dart';
 import 'package:mornye/widgets/playback_source_label.dart';
+import 'package:mornye/widgets/star_rating_bar.dart';
 import 'package:mornye/widgets/player_playback_controls.dart';
 import 'package:mornye/widgets/player_track_swipe.dart';
 
@@ -573,6 +574,20 @@ class MornyePlayerLayout extends ConsumerWidget {
                                 alpha: 0.72,
                               ),
                             ),
+                          if (progress < 0.5) ...[
+                            const SizedBox(height: 6),
+                            Opacity(
+                              opacity: (1 - progress * 2).clamp(0.0, 1.0),
+                              child: TrackInlineStarRating(
+                                mediaItem: mediaItem,
+                                starSize: 18,
+                                activeColor: const Color(0xFFFFCA28),
+                                inactiveColor: colorScheme.onSurface.withValues(
+                                  alpha: 0.28,
+                                ),
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ),

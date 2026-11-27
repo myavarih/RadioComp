@@ -17,6 +17,7 @@ import 'package:mornye/widgets/player_lyric_preview.dart';
 import 'package:mornye/widgets/player_lyrics_controls.dart';
 import 'package:mornye/widgets/player_metadata_title.dart';
 import 'package:mornye/widgets/playback_source_label.dart';
+import 'package:mornye/widgets/star_rating_bar.dart';
 import 'package:mornye/widgets/player_playback_controls.dart';
 import 'package:mornye/widgets/player_track_crossfade.dart';
 import 'package:mornye/widgets/player_volume_control.dart';
@@ -406,6 +407,16 @@ class MaterialPlayerLayout extends StatelessWidget {
                                 );
                               },
                             ),
+                            if (!compact) ...[
+                              const SizedBox(height: 6),
+                              TrackInlineStarRating(
+                                mediaItem: mediaItem,
+                                starSize: 18,
+                                activeColor: colorScheme.primary,
+                                inactiveColor: colorScheme.onSurfaceVariant
+                                    .withValues(alpha: 0.35),
+                              ),
+                            ],
                           ],
                         ),
                       ),
