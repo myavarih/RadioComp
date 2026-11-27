@@ -19,8 +19,8 @@ description: "Actionable, dependency-ordered task list for MVP Core Sync, Cache-
 
 **Purpose**: Fork Mornye, verify multi-platform build, and scaffold isolated directories.
 
-- [ ] T001 Fork `mornyeapp/Mornye` on GitHub and clone into workspace with `upstream` remote configured
-- [ ] T002 Verify Flutter + Rust + Android SDK toolchain builds a debug APK and installs on test phone via `adb`
+- [x] T001 Fork `mornyeapp/Mornye` on GitHub and clone into workspace with `upstream` remote configured
+- [x] T002 Verify Flutter + Rust + Android SDK toolchain builds a debug APK and installs on test phone via `adb`
 - [ ] T003 [P] Scaffold new module directories: `lib/cloud/`, `lib/audio_suite/`, `lib/importers/`, `backend/cf-worker/`
 - [ ] T004 [P] Initialize Cloudflare Worker + D1 TypeScript project in `backend/cf-worker/` (`wrangler.toml`, `package.json`, `vitest`)
 
@@ -132,11 +132,26 @@ description: "Actionable, dependency-ordered task list for MVP Core Sync, Cache-
 
 ---
 
-## Phase 9: Polish & Cross-Cutting Verification
+## Phase 9: User Story 7 — Multi-Skin UI & "Look & Feel Hub" (Priority: P2)
 
-- [ ] T048 [P] Verify all 5 platforms compile cleanly (`flutter analyze` + Android APK + Linux desktop smoke test)
-- [ ] T049 Run full test suite (`flutter test`, `cargo test`, `cd backend/cf-worker && npm test`)
-- [ ] T050 Deploy Cloudflare Worker + D1 to custom domain and run end-to-end Iran VPN-free sync test between Phone and PC
+**Goal**: 3-layer Skin Engine supporting Convx (Calm Glass), Levyra (Expressive), N-Zik (Sleek Dark), and Blazify (Studio) surface skins + 6 mix-and-match Now-Playing layouts with a live-preview hub.
+
+**Independent Test**: Open Look & Feel Hub, switch between Calm Glass / Expressive / Sleek Dark / Studio skins and Vinyl / Cassette / Ring / Full Art / Classic / Motion player layouts, verify live preview updates and persists across app restart.
+
+- [ ] T048 [P] [US7] Define `RadioCompSkin` & `NowPlayingLayout` token models (`surfaceSkin`, `playerLayout`, `colorMode`, radii, blur, card styles) in `lib/theme/skins/skin_models.dart`
+- [ ] T049 [P] [US7] Implement the 4 App Surface Skins (`CalmGlassSkin` / Convx, `ExpressiveSkin` / Levyra, `SleekDarkSkin` / N-Zik, `StudioSkin` / Blazify) in `lib/theme/skins/surface_skins.dart`
+- [ ] T050 [P] [US7] Implement the 6 switchable Now-Playing layouts (`Classic`, `Ring`, `FullArt`, `VinylRecord`, `Cassette`, `MotionVideoArt`) in `lib/widgets/player_skins/`
+- [ ] T051 [US7] Wire `skinProvider` (persisted in settings & synced across devices) into `lib/app.dart` and `lib/screens/now_playing_screen.dart`
+- [ ] T052 [US7] Build the Blazify-inspired live-preview **Look & Feel Hub** screen in `lib/screens/look_and_feel_screen.dart`
+- [ ] T053 [P] [US7] Add widget tests verifying all 4 surface skins and 6 player layouts render without overflow in `test/widget/skin_engine_test.dart`
+
+---
+
+## Phase 10: Polish & Cross-Cutting Verification
+
+- [ ] T054 [P] Verify all 5 platforms compile cleanly (`flutter analyze` + Android APK + Linux desktop smoke test)
+- [ ] T055 Run full test suite (`flutter test`, `cargo test`, `cd backend/cf-worker && npm test`)
+- [ ] T056 Deploy Cloudflare Worker + D1 to custom domain and run end-to-end Iran VPN-free sync test between Phone and PC
 
 ---
 
