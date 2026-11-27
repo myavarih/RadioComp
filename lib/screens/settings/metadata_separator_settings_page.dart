@@ -75,6 +75,71 @@ class MetadataSeparatorSettingsPage extends ConsumerWidget {
                 ],
               ),
             ),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(24, 24, 24, 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Artist Splitting Separators',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        for (final sep in ref.watch(
+                          settingsProvider.select((s) => s.artistSeparators),
+                        ))
+                          InputChip(
+                            label: Text(sep),
+                            onDeleted: () {
+                              final current = List<String>.from(
+                                ref.read(settingsProvider).artistSeparators,
+                              )..remove(sep);
+                              ref
+                                  .read(settingsProvider.notifier)
+                                  .setArtistSeparators(current);
+                            },
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      'Artist Exception Whitelist',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        for (final ex in ref.watch(
+                          settingsProvider.select(
+                            (s) => s.artistSeparatorExceptions,
+                          ),
+                        ))
+                          InputChip(
+                            label: Text(ex),
+                            onDeleted: () {
+                              final current = List<String>.from(
+                                ref
+                                    .read(settingsProvider)
+                                    .artistSeparatorExceptions,
+                              )..remove(ex);
+                              ref
+                                  .read(settingsProvider.notifier)
+                                  .setArtistSeparatorExceptions(current);
+                            },
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
             const NavBarSliverSpacer(),
           ],
         ),

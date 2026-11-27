@@ -3,6 +3,8 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:mornye/cloud/artist_bio_service.dart';
+import 'package:mornye/providers/library_artist_songs_provider.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
@@ -900,6 +902,11 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen>
                                   colorScheme,
                                 ),
                               ),
+                            SliverToBoxAdapter(
+                              child: _ArtistLibraryAndBioSection(
+                                artistName: widget.artistName,
+                              ),
+                            ),
                           ],
                           if (releases.isNotEmpty)
                             SliverToBoxAdapter(
@@ -1101,6 +1108,92 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen>
                 ),
         ),
       ),
+    );
+  }
+}
+
+class _ArtistLibraryAndBioSection extends ConsumerWidget {
+  final String artistName;
+
+  const _ArtistLibraryAndBioSection({required this.artistName});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final librarySongsAsync = ref.watch(libraryArtistSongsProvider(artistName));
+    final colorScheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        librarySongsAsync.when(
+          data: (songs) {
+            if (songs.isEmpty) return const SizedBox.shrink();
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Songs in My Library (${songs.length})',
+                    style: textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 8),
+                  for (final song in songs.take(5))
+                    ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(
+                        song.trackName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      subtitle: Text(
+                        song.albumName.isNotEmpty
+                            ? '${song.artistName} • ${song.albumName}'
+                            : song.artistName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: textTheme.bodySmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            );
+          },
+          loading: () => const SizedBox.shrink(),
+          error: (_, _) => const SizedBox.shrink(),
+        ),
+        FutureBuilder<ArtistBioInfo?>(
+          future: ArtistBioService.fetchBio(artistName),
+          builder: (context, snapshot) {
+            final bio = snapshot.data;
+            if (bio == null || bio.summary.isEmpty) {
+              return const SizedBox.shrink();
+            }
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('About', style: textTheme.titleMedium),
+                  const SizedBox(height: 6),
+                  Text(
+                    bio.summary,
+                    maxLines: 4,
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.bodyMedium?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+      ],
     );
   }
 }
