@@ -20,6 +20,8 @@ import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_scroll_physics.dart';
 import 'package:mornye/theme/dynamic_color_wrapper.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/theme/skins/skin_provider.dart';
+import 'package:mornye/theme/skins/surface_skins.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/l10n/supported_locales.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
@@ -304,10 +306,13 @@ class MornyeApp extends ConsumerWidget {
       settingsProvider.select((s) => s.animationSpeed),
     );
     final locale = localeFromSetting(localeString);
+    final skinConfig = ref.watch(skinProvider);
 
     return DynamicColorWrapper(
       builder: (lightTheme, darkTheme, themeMode) {
-        final isMornye = lightTheme.extension<MornyeTheme>() != null;
+        final skinnedLight = SurfaceSkins.applyToTheme(lightTheme, skinConfig);
+        final skinnedDark = SurfaceSkins.applyToTheme(darkTheme, skinConfig);
+        final isMornye = skinnedLight.extension<MornyeTheme>() != null;
         final reduceMotion =
             MediaQuery.maybeDisableAnimationsOf(context) ?? false;
         final themeMotion = isMornye
@@ -319,8 +324,8 @@ class MornyeApp extends ConsumerWidget {
         return MaterialApp.router(
           title: AppInfo.appName,
           debugShowCheckedModeBanner: false,
-          theme: lightTheme,
-          darkTheme: darkTheme,
+          theme: skinnedLight,
+          darkTheme: skinnedDark,
           themeMode: themeMode,
           scrollBehavior: appScrollBehavior(
             disableOverscrollEffects: disableOverscrollEffects,

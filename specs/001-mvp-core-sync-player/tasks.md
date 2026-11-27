@@ -138,12 +138,12 @@ description: "Actionable, dependency-ordered task list for MVP Core Sync, Cache-
 
 **Independent Test**: Open Look & Feel Hub, switch between Calm Glass / Expressive / Sleek Dark / Studio skins and Vinyl / Cassette / Ring / Full Art / Classic / Motion player layouts, verify live preview updates and persists across app restart.
 
-- [ ] T048 [P] [US7] Define `RadioCompSkin` & `NowPlayingLayout` token models (`surfaceSkin`, `playerLayout`, `colorMode`, radii, blur, card styles) in `lib/theme/skins/skin_models.dart`
-- [ ] T049 [P] [US7] Implement the 4 App Surface Skins (`CalmGlassSkin` / Convx, `ExpressiveSkin` / Levyra, `SleekDarkSkin` / N-Zik, `StudioSkin` / Blazify) in `lib/theme/skins/surface_skins.dart`
-- [ ] T050 [P] [US7] Implement the 6 switchable Now-Playing layouts (`Classic`, `Ring`, `FullArt`, `VinylRecord`, `Cassette`, `MotionVideoArt`) in `lib/widgets/player_skins/`
-- [ ] T051 [US7] Wire `skinProvider` (persisted in settings & synced across devices) into `lib/app.dart` and `lib/screens/now_playing_screen.dart`
-- [ ] T052 [US7] Build the Blazify-inspired live-preview **Look & Feel Hub** screen in `lib/screens/look_and_feel_screen.dart`
-- [ ] T053 [P] [US7] Add widget tests verifying all 4 surface skins and 6 player layouts render without overflow in `test/widget/skin_engine_test.dart`
+- [x] T048 [P] [US7] Define `RadioCompSkin` & `NowPlayingLayout` token models (`surfaceSkin`, `playerLayout`, `colorMode`, radii, blur, card styles) in `lib/theme/skins/skin_models.dart`
+- [x] T049 [P] [US7] Implement the 4 App Surface Skins (`CalmGlassSkin` / Convx, `ExpressiveSkin` / Levyra, `SleekDarkSkin` / N-Zik, `StudioSkin` / Blazify) in `lib/theme/skins/surface_skins.dart`
+- [x] T050 [P] [US7] Implement the 6 switchable Now-Playing layouts (`Classic`, `Ring`, `FullArt`, `VinylRecord`, `Cassette`, `MotionVideoArt`) in `lib/widgets/player_skins/`
+- [x] T051 [US7] Wire `skinProvider` (persisted in settings & synced across devices) into `lib/app.dart` and `lib/screens/now_playing_screen.dart`
+- [x] T052 [US7] Build the Blazify-inspired live-preview **Look & Feel Hub** screen in `lib/screens/look_and_feel_screen.dart`
+- [x] T053 [P] [US7] Add widget tests verifying all 4 surface skins and 6 player layouts render without overflow in `test/widget/skin_engine_test.dart`
 
 ---
 
