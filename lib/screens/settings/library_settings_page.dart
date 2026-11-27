@@ -17,6 +17,7 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/download_history_provider.dart';
 import 'package:mornye/providers/library_album_artwork_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
+import 'package:mornye/screens/import_wizard_screen.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/link/link_source_names.dart';
 import 'package:mornye/services/platform_bridge.dart';
@@ -797,6 +798,23 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
           if (settings.localLibraryEnabled) ...[
             SliverToBoxAdapter(
               child: SettingsSectionHeader(title: context.l10n.libraryActions),
+            ),
+            SliverToBoxAdapter(
+              child: SettingsGroup(
+                children: [
+                  SettingsItem(
+                    icon: Icons.archive_outlined,
+                    title: 'Import & Match Wizard',
+                    subtitle: 'Poweramp backups, Last.fm history & file matcher',
+                    showDivider: false,
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const ImportWizardScreen(),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
             if (ref.watch(
               localLibraryProvider.select((s) => s.scanWasCancelled),

@@ -662,41 +662,147 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                   icon: const AppIcon(Icons.keyboard_arrow_down),
                   onPressed: _minimize,
                 ),
-          actions: mornye
-              ? null
-              : [
-                  LinkDevicesButton(color: overCover ? Colors.white : null),
-                  AppIconButton(
-                    tooltip: 'Rate track',
-                    color: overCover ? Colors.white : null,
-                    icon: const AppIcon(Icons.star_outline_rounded),
-                    onPressed: () {
-                      final canonicalId =
-                          mediaItem.extras?['isrc'] as String? ?? mediaItem.id;
-                      final allowHalf = ref
-                          .read(settingsProvider)
-                          .allowHalfStarRating;
-                      var currentRating = 0.0;
-                      showDialog<void>(
-                        context: context,
-                        builder: (dialogContext) => StatefulBuilder(
-                          builder: (dialogContext, setDialogState) => AlertDialog(
-                            title: Text(mediaItem.title),
-                            content: StarRatingBar(
-                              rating: currentRating,
-                              allowHalfStars: allowHalf,
-                              starSize: 32,
-                              onChanged: (value) {
-                                setDialogState(() => currentRating = value);
-                                ref
-                                    .read(libraryCollectionsProvider.notifier)
-                                    .setTrackRating(canonicalId, value);
-                              },
-                            ),
-                            actions: [
-                              TextButton(
-                                onPressed: () => Navigator.pop(dialogContext),
-                                child: const Text('Done'),
+          actions: [
+            AppIconButton(
+              tooltip: 'Rate track',
+              color: overCover || mornye ? Colors.white : null,
+              icon: const AppIcon(Icons.star_outline_rounded),
+              onPressed: () {
+                final canonicalId =
+                    mediaItem.extras?['isrc'] as String? ?? mediaItem.id;
+                final allowHalf = ref
+                    .read(settingsProvider)
+                    .allowHalfStarRating;
+                var currentRating = 0.0;
+                showDialog<void>(
+                  context: context,
+                  builder: (dialogContext) => StatefulBuilder(
+                    builder: (dialogContext, setDialogState) => AlertDialog(
+                      title: Text(mediaItem.title),
+                      content: StarRatingBar(
+                        rating: currentRating,
+                        allowHalfStars: allowHalf,
+                        starSize: 32,
+                        onChanged: (value) {
+                          setDialogState(() => currentRating = value);
+                          ref
+                              .read(libraryCollectionsProvider.notifier)
+                              .setTrackRating(canonicalId, value);
+                        },
+                      ),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(dialogContext),
+                          child: const Text('Done'),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+            AppIconButton(
+              tooltip: 'A-B Loop & Nature Sounds',
+              color: overCover || mornye ? Colors.white : null,
+              icon: const AppIcon(Icons.spa_outlined),
+              onPressed: () {
+                final handler = ref.read(musicPlayerRuntimeProvider).handler;
+                if (handler == null) return;
+                showModalBottomSheet<void>(
+                  context: context,
+                  builder: (sheetCtx) => ListenableBuilder(
+                    listenable: handler.natureSounds,
+                    builder: (sheetCtx, _) {
+                      final ns = handler.natureSounds;
+                      final ab = handler.abLoop;
+                      return SafeArea(
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'A–B Section Loop',
+                                style: Theme.of(sheetCtx).textTheme.titleMedium,
+                              ),
+                              const SizedBox(height: 8),
+                              Wrap(
+                                spacing: 8,
+                                children: [
+                                  OutlinedButton(
+                                    onPressed: () {
+                                      final posMs = handler
+                                          .playbackState
+                                          .value
+                                          .position
+                                          .inMilliseconds;
+                                      ab.setPointA(posMs);
+                                    },
+                                    child: Text(
+                                      ab.pointAMs == null
+                                          ? 'Set Point A'
+                                          : 'A: ${(ab.pointAMs! / 1000).toStringAsFixed(1)}s',
+                                    ),
+                                  ),
+                                  OutlinedButton(
+                                    onPressed: () {
+                                      final posMs = handler
+                                          .playbackState
+                                          .value
+                                          .position
+                                          .inMilliseconds;
+                                      ab.setPointB(posMs);
+                                    },
+                                    child: Text(
+                                      ab.pointBMs == null
+                                          ? 'Set Point B'
+                                          : 'B: ${(ab.pointBMs! / 1000).toStringAsFixed(1)}s',
+                                    ),
+                                  ),
+                                  if (ab.pointAMs != null)
+                                    TextButton(
+                                      onPressed: ab.clear,
+                                      child: const Text('Clear'),
+                                    ),
+                                ],
+                              ),
+                              const SizedBox(height: 16),
+                              Text(
+                                'Nature Sounds Ambient Mixer',
+                                style: Theme.of(sheetCtx).textTheme.titleMedium,
+                              ),
+                              const SizedBox(height: 8),
+                              Wrap(
+                                spacing: 8,
+                                children: [
+                                  for (final preset in NatureSoundPreset.values)
+                                    FilterChip(
+                                      selected:
+                                          ns.activePreset == preset &&
+                                          ns.isPlaying,
+                                      label: Text(preset.label),
+                                      onSelected: (selected) {
+                                        if (selected) {
+                                          ns.selectPreset(preset);
+                                        } else {
+                                          ns.stop();
+                                        }
+                                      },
+                                    ),
+                                ],
+                              ),
+                              Slider(
+                                value: ns.volume,
+                                onChanged: ns.setVolume,
+                              ),
+                              SwitchListTile(
+                                contentPadding: EdgeInsets.zero,
+                                title: const Text(
+                                  'Keep Nature Sounds on Sleep Timer',
+                                ),
+                                value: ns.keepPlayingOnSleepTimer,
+                                onChanged: ns.setKeepPlayingOnSleepTimer,
                               ),
                             ],
                           ),
@@ -704,145 +810,30 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                       );
                     },
                   ),
-                  AppIconButton(
-                    tooltip: 'A-B Loop & Nature Sounds',
-                    color: overCover ? Colors.white : null,
-                    icon: const AppIcon(Icons.spa_outlined),
-                    onPressed: () {
-                      final handler = ref
-                          .read(musicPlayerRuntimeProvider)
-                          .handler;
-                      if (handler == null) return;
-                      showModalBottomSheet<void>(
-                        context: context,
-                        builder: (sheetCtx) => ListenableBuilder(
-                          listenable: handler.natureSounds,
-                          builder: (sheetCtx, _) {
-                            final ns = handler.natureSounds;
-                            final ab = handler.abLoop;
-                            return SafeArea(
-                              child: Padding(
-                                padding: const EdgeInsets.all(16),
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      'A–B Section Loop',
-                                      style: Theme.of(sheetCtx)
-                                          .textTheme
-                                          .titleMedium,
-                                    ),
-                                    const SizedBox(height: 8),
-                                    Wrap(
-                                      spacing: 8,
-                                      children: [
-                                        OutlinedButton(
-                                          onPressed: () {
-                                            final posMs = handler
-                                                .playbackState
-                                                .value
-                                                .position
-                                                .inMilliseconds;
-                                            ab.setPointA(posMs);
-                                          },
-                                          child: Text(
-                                            ab.pointAMs == null
-                                                ? 'Set Point A'
-                                                : 'A: ${(ab.pointAMs! / 1000).toStringAsFixed(1)}s',
-                                          ),
-                                        ),
-                                        OutlinedButton(
-                                          onPressed: () {
-                                            final posMs = handler
-                                                .playbackState
-                                                .value
-                                                .position
-                                                .inMilliseconds;
-                                            ab.setPointB(posMs);
-                                          },
-                                          child: Text(
-                                            ab.pointBMs == null
-                                                ? 'Set Point B'
-                                                : 'B: ${(ab.pointBMs! / 1000).toStringAsFixed(1)}s',
-                                          ),
-                                        ),
-                                        if (ab.pointAMs != null)
-                                          TextButton(
-                                            onPressed: ab.clear,
-                                            child: const Text('Clear'),
-                                          ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 16),
-                                    Text(
-                                      'Nature Sounds Ambient Mixer',
-                                      style: Theme.of(sheetCtx)
-                                          .textTheme
-                                          .titleMedium,
-                                    ),
-                                    const SizedBox(height: 8),
-                                    Wrap(
-                                      spacing: 8,
-                                      children: [
-                                        for (final preset
-                                            in NatureSoundPreset.values)
-                                          FilterChip(
-                                            selected:
-                                                ns.activePreset == preset &&
-                                                ns.isPlaying,
-                                            label: Text(preset.label),
-                                            onSelected: (selected) {
-                                              if (selected) {
-                                                ns.selectPreset(preset);
-                                              } else {
-                                                ns.stop();
-                                              }
-                                            },
-                                          ),
-                                      ],
-                                    ),
-                                    Slider(
-                                      value: ns.volume,
-                                      onChanged: ns.setVolume,
-                                    ),
-                                    SwitchListTile(
-                                      contentPadding: EdgeInsets.zero,
-                                      title: const Text(
-                                        'Keep Nature Sounds on Sleep Timer',
-                                      ),
-                                      value: ns.keepPlayingOnSleepTimer,
-                                      onChanged: ns.setKeepPlayingOnSleepTimer,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            );
-                          },
-                        ),
-                      );
-                    },
-                  ),
-                  AppIconButton(
-                    tooltip: context.l10n.nowPlayingUpNext,
-                    color: overCover ? Colors.white : null,
-                    icon: const AppIcon(Icons.queue_music),
-                    onPressed: () => _showQueueSheet(context, colorScheme),
-                  ),
-                  AppIconButton(
-                    color: overCover ? Colors.white : null,
-                    tooltip: MaterialLocalizations.of(
-                      context,
-                    ).moreButtonTooltip,
-                    icon: const AppIcon(Icons.more_vert),
-                    onPressed: () => _showMoreActions(
-                      context: context,
-                      mediaItem: mediaItem,
-                      source: source,
-                      colorScheme: colorScheme,
-                    ),
-                  ),
-                ],
+                );
+              },
+            ),
+            if (!mornye) ...[
+              LinkDevicesButton(color: overCover ? Colors.white : null),
+              AppIconButton(
+                tooltip: context.l10n.nowPlayingUpNext,
+                color: overCover ? Colors.white : null,
+                icon: const AppIcon(Icons.queue_music),
+                onPressed: () => _showQueueSheet(context, colorScheme),
+              ),
+              AppIconButton(
+                color: overCover ? Colors.white : null,
+                tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
+                icon: const AppIcon(Icons.more_vert),
+                onPressed: () => _showMoreActions(
+                  context: context,
+                  mediaItem: mediaItem,
+                  source: source,
+                  colorScheme: colorScheme,
+                ),
+              ),
+            ],
+          ],
         ),
       ),
       body: FadeTransition(

@@ -9,6 +9,7 @@ import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/theme_provider.dart';
+import 'package:mornye/screens/look_and_feel_screen.dart';
 import 'package:mornye/screens/settings/home_layout_page.dart';
 import 'package:mornye/models/theme_settings.dart';
 import 'package:mornye/theme/app_tokens.dart';
@@ -109,6 +110,24 @@ class AppearanceSettingsPage extends ConsumerWidget {
                   vertical: 8,
                 ),
                 child: _ThemePreviewCard(),
+              ),
+            ),
+
+            SliverToBoxAdapter(
+              child: SettingsGroup(
+                children: [
+                  SettingsItem(
+                    icon: Icons.style_outlined,
+                    title: 'Look & Feel Hub',
+                    subtitle: 'Surface skins & Now-Playing player layouts',
+                    showDivider: false,
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const LookAndFeelScreen(),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
 
