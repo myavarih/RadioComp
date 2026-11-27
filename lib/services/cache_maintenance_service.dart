@@ -2,7 +2,10 @@ import 'dart:io';
 import 'dart:isolate';
 
 import 'package:flutter/services.dart';
+import 'package:mornye/cloud/models/user_track_state.dart';
+import 'package:mornye/cloud/unified_library_cache_store.dart';
 import 'package:mornye/services/platform_bridge.dart';
+import 'package:sqflite/sqflite.dart';
 
 class DirectoryStats {
   final int fileCount;
@@ -95,5 +98,61 @@ abstract final class CacheMaintenanceService {
     try {
       await directory.create(recursive: true);
     } catch (_) {}
+  }
+
+  /// Evicts oldest unpinned cached tracks back to `cloud_only` until total
+  /// cached bytes are within [cacheCapMb] (0 = unlimited). Preserves all
+  /// metadata, ratings, play counts, and tags in `user_track_state`.
+  static Future<int> enforceCacheCap({
+    required Database db,
+    required int cacheCapMb,
+    Future<void> Function(String filePath)? deleteFile,
+  }) async {
+    if (cacheCapMb <= 0) return 0;
+    final capBytes = cacheCapMb * 1024 * 1024;
+
+    final rows = await db.query(
+      'user_track_state',
+      columns: ['canonical_id', 'local_file_path', 'cached_bytes', 'pinned'],
+      where: 'local_state = ?',
+      whereArgs: [LocalTrackState.downloaded.dbValue],
+      orderBy: 'updated_at ASC',
+    );
+
+    var totalBytes = 0;
+    for (final row in rows) {
+      totalBytes += (row['cached_bytes'] as num?)?.toInt() ?? 0;
+    }
+    if (totalBytes <= capBytes) return 0;
+
+    var evictedCount = 0;
+    for (final row in rows) {
+      if (totalBytes <= capBytes) break;
+      final isPinned = (row['pinned'] as num?)?.toInt() == 1;
+      if (isPinned) continue;
+
+      final canonicalId = row['canonical_id'] as String?;
+      final filePath = row['local_file_path'] as String?;
+      final bytes = (row['cached_bytes'] as num?)?.toInt() ?? 0;
+      if (canonicalId == null || canonicalId.isEmpty) continue;
+
+      if (filePath != null && filePath.isNotEmpty) {
+        if (deleteFile != null) {
+          await deleteFile(filePath);
+        } else {
+          final file = File(filePath);
+          if (await file.exists()) {
+            try {
+              await file.delete();
+            } catch (_) {}
+          }
+        }
+      }
+
+      await UnifiedLibraryCacheStore.evictToCloudOnly(db, canonicalId);
+      totalBytes -= bytes;
+      evictedCount++;
+    }
+    return evictedCount;
   }
 }

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mornye/cloud/models/user_track_state.dart';
 import 'package:mornye/controllers/clickable_metadata.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/home_pin.dart';
@@ -37,6 +38,7 @@ import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/home_pin_action.dart';
 import 'package:mornye/widgets/local_library_artwork_builder.dart';
+import 'package:mornye/widgets/local_state_badge.dart';
 import 'package:mornye/widgets/library_search_results.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 
@@ -69,6 +71,7 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen> {
   Timer? _debounce;
   bool _showSearch = false;
   String? _completeness;
+  LocalTrackState? _localStateFilter;
   String _query = '';
   late String _sort;
   List<LibraryBrowseEntry> _rows = const [];
@@ -496,6 +499,40 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen> {
               onOpenArtist: _openArtist,
             ),
           if (!searchingLibrary) ...[
+            if (_overview && _query.isEmpty)
+              SliverToBoxAdapter(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  padding: EdgeInsets.fromLTRB(
+                    24 + listInset,
+                    0,
+                    24 + listInset,
+                    12,
+                  ),
+                  child: Row(
+                    children: [
+                      for (final entry in const <(LocalTrackState?, String)>[
+                        (null, 'All'),
+                        (LocalTrackState.downloaded, 'Downloaded'),
+                        (LocalTrackState.partial, 'Partial'),
+                        (LocalTrackState.cloudOnly, 'Cloud'),
+                      ]) ...[
+                        FilterChip(
+                          selected: _localStateFilter == entry.$1,
+                          avatar: entry.$1 != null
+                              ? LocalStateBadge(state: entry.$1!, size: 16)
+                              : null,
+                          label: Text(entry.$2),
+                          onSelected: (_) {
+                            setState(() => _localStateFilter = entry.$1);
+                          },
+                        ),
+                        const SizedBox(width: 8),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
             if (_overview && _query.isEmpty)
               SliverPadding(
                 // Rows center at the reading width on tablets.

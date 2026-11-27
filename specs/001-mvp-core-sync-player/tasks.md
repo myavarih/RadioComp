@@ -46,12 +46,12 @@ description: "Actionable, dependency-ordered task list for MVP Core Sync, Cache-
 
 **Independent Test**: Insert a `cloud_only` track, tap to play, verify immediate streaming + `partial` badge + promotion to `downloaded` + cache-cap eviction without losing metadata.
 
-- [ ] T010 [P] [US1] Extend `UnifiedLibraryItem` in `lib/models/unified_library_item.dart` with `localState` (`cloudOnly | partial | downloaded`), `cachedBytes`, and `canonicalId`
-- [ ] T011 [US1] Hook `lib/providers/download_queue_provider.dart` so queued & in-progress downloads immediately register as `partial` rows in `library_database.dart`
-- [ ] T012 [US1] Implement cache-first playback controller in `lib/services/music_player_service.dart` (stream + write local cache simultaneously, promote to `downloaded` on finish)
-- [ ] T013 [US1] Implement smart cache cap eviction in `lib/services/cache_maintenance_service.dart` (evict oldest unpinned cached files back to `cloud_only` while retaining DB metadata)
-- [ ] T014 [US1] Update `lib/screens/mornye_library_screen.dart` with status badges (cloud / progress ring / offline check) and quick filter chips (`All` / `Downloaded` / `Partial` / `Cloud`)
-- [ ] T015 [P] [US1] Add unit tests for `localState` transitions and cache eviction in `test/unit/cache_first_library_test.dart`
+- [x] T010 [P] [US1] Extend `UnifiedLibraryItem` in `lib/models/unified_library_item.dart` with `localState` (`cloudOnly | partial | downloaded`), `cachedBytes`, and `canonicalId`
+- [x] T011 [US1] Hook `lib/providers/download_queue_provider.dart` so queued & in-progress downloads immediately register as `partial` rows in `library_database.dart`
+- [x] T012 [US1] Implement cache-first playback controller in `lib/services/music_player_service.dart` (stream + write local cache simultaneously, promote to `downloaded` on finish)
+- [x] T013 [US1] Implement smart cache cap eviction in `lib/services/cache_maintenance_service.dart` (evict oldest unpinned cached files back to `cloud_only` while retaining DB metadata)
+- [x] T014 [US1] Update `lib/screens/mornye_library_screen.dart` with status badges (cloud / progress ring / offline check) and quick filter chips (`All` / `Downloaded` / `Partial` / `Cloud`)
+- [x] T015 [P] [US1] Add unit tests for `localState` transitions and cache eviction in `test/unit/cache_first_library_test.dart`
 
 ---
 
