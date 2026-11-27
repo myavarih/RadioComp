@@ -29,6 +29,7 @@ import 'package:mornye/utils/synced_lyrics_scroll.dart';
 import 'package:mornye/utils/view_display.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
+import 'package:mornye/audio_suite/nature_sounds_service.dart';
 import 'package:mornye/widgets/star_rating_bar.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
@@ -699,6 +700,125 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                               ),
                             ],
                           ),
+                        ),
+                      );
+                    },
+                  ),
+                  AppIconButton(
+                    tooltip: 'A-B Loop & Nature Sounds',
+                    color: overCover ? Colors.white : null,
+                    icon: const AppIcon(Icons.spa_outlined),
+                    onPressed: () {
+                      final handler = ref
+                          .read(musicPlayerRuntimeProvider)
+                          .handler;
+                      if (handler == null) return;
+                      showModalBottomSheet<void>(
+                        context: context,
+                        builder: (sheetCtx) => ListenableBuilder(
+                          listenable: handler.natureSounds,
+                          builder: (sheetCtx, _) {
+                            final ns = handler.natureSounds;
+                            final ab = handler.abLoop;
+                            return SafeArea(
+                              child: Padding(
+                                padding: const EdgeInsets.all(16),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'A–B Section Loop',
+                                      style: Theme.of(sheetCtx)
+                                          .textTheme
+                                          .titleMedium,
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Wrap(
+                                      spacing: 8,
+                                      children: [
+                                        OutlinedButton(
+                                          onPressed: () {
+                                            final posMs = handler
+                                                .playbackState
+                                                .value
+                                                .position
+                                                .inMilliseconds;
+                                            ab.setPointA(posMs);
+                                          },
+                                          child: Text(
+                                            ab.pointAMs == null
+                                                ? 'Set Point A'
+                                                : 'A: ${(ab.pointAMs! / 1000).toStringAsFixed(1)}s',
+                                          ),
+                                        ),
+                                        OutlinedButton(
+                                          onPressed: () {
+                                            final posMs = handler
+                                                .playbackState
+                                                .value
+                                                .position
+                                                .inMilliseconds;
+                                            ab.setPointB(posMs);
+                                          },
+                                          child: Text(
+                                            ab.pointBMs == null
+                                                ? 'Set Point B'
+                                                : 'B: ${(ab.pointBMs! / 1000).toStringAsFixed(1)}s',
+                                          ),
+                                        ),
+                                        if (ab.pointAMs != null)
+                                          TextButton(
+                                            onPressed: ab.clear,
+                                            child: const Text('Clear'),
+                                          ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 16),
+                                    Text(
+                                      'Nature Sounds Ambient Mixer',
+                                      style: Theme.of(sheetCtx)
+                                          .textTheme
+                                          .titleMedium,
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Wrap(
+                                      spacing: 8,
+                                      children: [
+                                        for (final preset
+                                            in NatureSoundPreset.values)
+                                          FilterChip(
+                                            selected:
+                                                ns.activePreset == preset &&
+                                                ns.isPlaying,
+                                            label: Text(preset.label),
+                                            onSelected: (selected) {
+                                              if (selected) {
+                                                ns.selectPreset(preset);
+                                              } else {
+                                                ns.stop();
+                                              }
+                                            },
+                                          ),
+                                      ],
+                                    ),
+                                    Slider(
+                                      value: ns.volume,
+                                      onChanged: ns.setVolume,
+                                    ),
+                                    SwitchListTile(
+                                      contentPadding: EdgeInsets.zero,
+                                      title: const Text(
+                                        'Keep Nature Sounds on Sleep Timer',
+                                      ),
+                                      value: ns.keepPlayingOnSleepTimer,
+                                      onChanged: ns.setKeepPlayingOnSleepTimer,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
                         ),
                       );
                     },
