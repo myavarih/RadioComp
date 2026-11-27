@@ -1,7 +1,4 @@
-final RegExp _artistNameSplitPattern = RegExp(
-  r'\s*(?:,|;|&)\s*|\s+x\s+|\s+\b(?:feat(?:uring|ured|ure)?|ft|with)\.?(?=\s|$)\s*',
-  caseSensitive: false,
-);
+import 'package:mornye/models/metadata_separators.dart';
 
 const artistTagModeJoined = 'joined';
 const artistTagModeSplitVorbis = 'split_vorbis';
@@ -25,18 +22,25 @@ final RegExp _artistAndSeparator = RegExp(r'\s+and\s+', caseSensitive: false);
 final _splitArtistCache = <(String, int?), List<String>>{};
 const _maxSplitArtistCacheEntries = 512;
 
-List<String> splitArtistNames(String rawArtists, {int? creditedArtistCount}) {
+List<String> splitArtistNames(
+  String rawArtists, {
+  int? creditedArtistCount,
+  List<String>? separators,
+  List<String>? exceptions,
+}) {
   final raw = rawArtists.trim();
   if (raw.isEmpty) return const [];
-  final cacheKey = (raw, creditedArtistCount);
-  final cached = _splitArtistCache[cacheKey];
-  if (cached != null) return cached;
+  if (separators == null && exceptions == null) {
+    final cacheKey = (raw, creditedArtistCount);
+    final cached = _splitArtistCache[cacheKey];
+    if (cached != null) return cached;
+  }
 
-  final names = raw
-      .split(_artistNameSplitPattern)
-      .map((part) => part.trim())
-      .where((part) => part.isNotEmpty)
-      .toList(growable: false);
+  final names = ArtistSplitter.split(
+    raw,
+    separators: separators,
+    exceptions: exceptions,
+  );
   // "and" can be part of a band's name. Only treat it as a separator when
   // the provider's separate artist IDs confirm that many credited artists.
   var result = names;
@@ -48,10 +52,12 @@ List<String> splitArtistNames(String rawArtists, {int? creditedArtistCount}) {
         .toList(growable: false);
     if (expanded.length == creditedArtistCount) result = expanded;
   }
-  if (_splitArtistCache.length >= _maxSplitArtistCacheEntries) {
-    _splitArtistCache.remove(_splitArtistCache.keys.first);
+  if (separators == null && exceptions == null) {
+    if (_splitArtistCache.length >= _maxSplitArtistCacheEntries) {
+      _splitArtistCache.remove(_splitArtistCache.keys.first);
+    }
+    _splitArtistCache[(raw, creditedArtistCount)] = result;
   }
-  _splitArtistCache[cacheKey] = result;
   return result;
 }
 

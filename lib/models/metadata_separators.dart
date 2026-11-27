@@ -61,6 +61,87 @@ String formatMetadataTagValue(String value, String separator) {
       .join(separator);
 }
 
+/// Splits multi-artist strings using configurable separators while protecting
+/// band/artist names in the exception whitelist (e.g. `AC/DC`, `Tyler, The Creator`).
+abstract final class ArtistSplitter {
+  static const List<String> defaultSeparators = [
+    '/',
+    'feat.',
+    'ft.',
+    '&',
+    ';',
+    ',',
+  ];
+
+  static const List<String> defaultExceptions = [
+    'AC/DC',
+    'Tyler, The Creator',
+    'Simon & Garfunkel',
+    'Florence + The Machine',
+    'Earth, Wind & Fire',
+    'Crosby, Stills, Nash & Young',
+    'Hall & Oates',
+  ];
+
+  static List<String> split(
+    String rawArtists, {
+    List<String>? separators,
+    List<String>? exceptions,
+  }) {
+    final raw = rawArtists.trim();
+    if (raw.isEmpty) return const [];
+
+    final activeExceptions = exceptions ?? defaultExceptions;
+    final activeSeparators = (separators ?? defaultSeparators)
+        .where((s) => s.trim().isNotEmpty)
+        .toList();
+    if (activeSeparators.isEmpty) return [raw];
+
+    // Replace known exceptions with temporary tokens before splitting.
+    var working = raw;
+    final restored = <String, String>{};
+    for (var i = 0; i < activeExceptions.length; i++) {
+      final ex = activeExceptions[i].trim();
+      if (ex.isEmpty) continue;
+      final pattern = RegExp(RegExp.escape(ex), caseSensitive: false);
+      if (pattern.hasMatch(working)) {
+        final token = '__EXC_${i}__';
+        working = working.replaceAllMapped(pattern, (m) {
+          restored[token] = m.group(0)!;
+          return token;
+        });
+      }
+    }
+
+    // Build regex matching word separators (`feat.`, `ft.`, `with`) with
+    // boundary awareness, and symbol separators (`/`, `&`, `;`, `,`) directly.
+    final escaped = activeSeparators.map((sep) {
+      final s = sep.trim();
+      if (RegExp(r'^[A-Za-z0-9.]+$').hasMatch(s)) {
+        final base = RegExp.escape(s.endsWith('.') ? s.substring(0, s.length - 1) : s);
+        return s.endsWith('.')
+            ? r'\s+\b' + base + r'\.?(?=\s|$)\s*'
+            : r'\s+\b' + base + r'\b\s*';
+      }
+      return r'\s*' + RegExp.escape(s) + r'\s*';
+    }).join('|');
+
+    final parts = working
+        .split(RegExp(escaped, caseSensitive: false))
+        .map((part) {
+          var p = part.trim();
+          for (final entry in restored.entries) {
+            p = p.replaceAll(entry.key, entry.value);
+          }
+          return p.trim();
+        })
+        .where((part) => part.isNotEmpty)
+        .toList(growable: false);
+
+    return parts.isEmpty ? [raw] : parts;
+  }
+}
+
 Map<String, String> formatDownloadTagFields(
   Map<String, String> fields,
   MetadataSeparators separators,

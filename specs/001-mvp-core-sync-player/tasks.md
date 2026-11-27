@@ -92,11 +92,11 @@ description: "Actionable, dependency-ordered task list for MVP Core Sync, Cache-
 
 **Independent Test**: Index `A/B` and `AC/DC` → `A/B` appears under both `A` and `B`, `AC/DC` stays intact; open Artist Page → Photo, Bio, In My Library, Full Discography, Popular Songs all render.
 
-- [ ] T029 [P] [US4] Extend `lib/models/metadata_separators.dart` with user-editable separator list (`/` , `feat.`, `&`, `;`, `,`) and default exception whitelist (`AC/DC`, `Tyler, The Creator`, `Simon & Garfunkel`, etc.)
-- [ ] T030 [US4] Update library artist indexing in `lib/services/library_ingestion_store.dart` and `lib/providers/library_artist_songs_provider.dart` to map split artists to many-to-many track links
-- [ ] T031 [US4] Add Artist Separators & Exceptions editor in `lib/screens/settings/`
-- [ ] T032 [US4] Upgrade `lib/screens/artist_screen.dart` to display: (1) High-res photo, (2) Bio (Last.fm/MusicBrainz), (3) Songs in My Library (including collabs), (4) Full Discography (via extensions), (5) Most Popular Songs (via Last.fm / CF Worker Spotify proxy)
-- [ ] T033 [P] [US4] Add unit tests for artist splitting & exception whitelist edge cases in `test/unit/artist_splitter_test.dart`
+- [x] T029 [P] [US4] Extend `lib/models/metadata_separators.dart` with user-editable separator list (`/` , `feat.`, `&`, `;`, `,`) and default exception whitelist (`AC/DC`, `Tyler, The Creator`, `Simon & Garfunkel`, etc.)
+- [x] T030 [US4] Update library artist indexing in `lib/services/library_ingestion_store.dart` and `lib/providers/library_artist_songs_provider.dart` to map split artists to many-to-many track links
+- [x] T031 [US4] Add Artist Separators & Exceptions editor in `lib/screens/settings/`
+- [x] T032 [US4] Upgrade `lib/screens/artist_screen.dart` to display: (1) High-res photo, (2) Bio (Last.fm/MusicBrainz), (3) Songs in My Library (including collabs), (4) Full Discography (via extensions), (5) Most Popular Songs (via Last.fm / CF Worker Spotify proxy)
+- [x] T033 [P] [US4] Add unit tests for artist splitting & exception whitelist edge cases in `test/unit/artist_splitter_test.dart`
 
 ---
 
