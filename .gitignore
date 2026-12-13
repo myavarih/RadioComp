@@ -39,3 +39,5 @@ skills-lock.json
 mornye_rust_backend/target/
 
 docs/assets/
+
+.wrangler/
