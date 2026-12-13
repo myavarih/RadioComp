@@ -85,6 +85,11 @@ data class MornyeVerificationRequest(
     internal val completion: CompletableDeferred<Boolean>
 )
 
+data class MornyeDownloadChoiceRequest(
+    val track: Track,
+    val onConfirm: (quality: MornyeAudioQuality, providerId: String?) -> Unit
+)
+
 /**
  * Kotlin bridge to Mornye's Rust backend (`libmornye_mobile.so` via UniFFI)
  * for extension management, Rust Cache-on-Play streaming, and FLAC downloads.
@@ -104,6 +109,32 @@ object MornyeBridge {
     private val verificationMutex = Mutex()
     private val _pendingVerification = MutableStateFlow<MornyeVerificationRequest?>(null)
     val pendingVerification: StateFlow<MornyeVerificationRequest?> = _pendingVerification.asStateFlow()
+
+    private val _pendingDownloadChoice = MutableStateFlow<MornyeDownloadChoiceRequest?>(null)
+    val pendingDownloadChoice: StateFlow<MornyeDownloadChoiceRequest?> = _pendingDownloadChoice.asStateFlow()
+
+    private val nextDownloadOverrides = java.util.concurrent.ConcurrentHashMap<String, Pair<MornyeAudioQuality, String?>>()
+
+    fun requestDownloadChoice(
+        track: Track,
+        onConfirm: (quality: MornyeAudioQuality, providerId: String?) -> Unit
+    ) {
+        _pendingDownloadChoice.value = MornyeDownloadChoiceRequest(track, onConfirm)
+    }
+
+    fun dismissDownloadChoice() {
+        _pendingDownloadChoice.value = null
+    }
+
+    fun setNextDownloadOverride(track: Track, quality: MornyeAudioQuality, providerId: String?) {
+        val key = track.id.ifBlank { "${track.artist.trim().lowercase()}|${track.title.trim().lowercase()}" }
+        nextDownloadOverrides[key] = quality to providerId?.takeIf { it.isNotBlank() }
+    }
+
+    private fun consumeDownloadOverride(track: Track): Pair<MornyeAudioQuality, String?>? {
+        val key = track.id.ifBlank { "${track.artist.trim().lowercase()}|${track.title.trim().lowercase()}" }
+        return nextDownloadOverrides.remove(key)
+    }
 
     fun isReadyForFlacDownloads(): Boolean =
         settingsState.get().flacDownloadsEnabled && loadedExtensionsCount > 0
@@ -562,35 +593,50 @@ object MornyeBridge {
             val (mgr, _, cache) = ensureInitialized(context)
             outputDir.mkdirs()
 
-            // Reuse Cache-on-Play file if already downloaded in cache at the same quality!
-            val quality = settings.downloadQuality
-            syncProvidersLocked(mgr, quality)
+            // Consume any one-shot override chosen in the Mornye Download Picker sheet.
+            val override = consumeDownloadOverride(track)
+            val quality = override?.first ?: settings.downloadQuality
+            val chosenProvider = override?.second
+            if (chosenProvider != null) {
+                runCatching { mgr.setProviderPriority("download", listOf(chosenProvider)) }
+                runCatching { mgr.setFallbackProviders(emptyList()) }
+            } else {
+                syncProvidersLocked(mgr, quality)
+            }
             val trackKey = buildTrackKey(track, quality)
-            val cachedPath = cache.lookupCached(trackKey)
-            if (!cachedPath.isNullOrBlank()) {
-                val cachedFile = File(cachedPath)
-                if (cachedFile.isFile && cachedFile.length() > 0L) {
-                    val dest = File(outputDir, "mornye_cached.${cachedFile.extension.ifBlank { "flac" }}")
-                    cachedFile.copyTo(dest, overwrite = true)
-                    return@withContext MornyeDownloadOutcome(
-                        file = dest,
-                        provider = "mornye_cache",
-                        codec = dest.extension.uppercase(),
-                        bitDepth = 0,
-                        sampleRate = 0,
-                        cacheHit = true
-                    )
+            if (chosenProvider == null) {
+                val cachedPath = cache.lookupCached(trackKey)
+                if (!cachedPath.isNullOrBlank()) {
+                    val cachedFile = File(cachedPath)
+                    if (cachedFile.isFile && cachedFile.length() > 0L) {
+                        val dest = File(outputDir, "mornye_cached.${cachedFile.extension.ifBlank { "flac" }}")
+                        cachedFile.copyTo(dest, overwrite = true)
+                        return@withContext MornyeDownloadOutcome(
+                            file = dest,
+                            provider = "mornye_cache",
+                            codec = dest.extension.uppercase(),
+                            bitDepth = 0,
+                            sampleRate = 0,
+                            cacheHit = true
+                        )
+                    }
                 }
             }
 
             val scope = mgr.environment().grantDownloadDirectories(listOf(outputDir.absolutePath))
             try {
                 val enriched = withTimeoutOrNull(8_000L) { resolveIsrcViaDeezer(context, track) } ?: DeezerEnrichment()
+                val wireQualityOverride = if (chosenProvider == "jiosaavn") {
+                    if (quality == MornyeAudioQuality.DATA_SAVER) "AAC_96" else "AAC_320"
+                } else {
+                    null
+                }
                 val requestJson = buildDownloadRequestJson(
                     track = track,
                     outputDir = outputDir.absolutePath,
                     enriched = enriched,
                     quality = quality,
+                    wireQualityOverride = wireQualityOverride,
                     embedMetadata = true
                 )
                 var raw = mgr.downloadByStrategy(requestJson)

@@ -163,11 +163,13 @@ import com.luc4n3x.levyra.ui.i18n.trackCreditsCopy
 import com.luc4n3x.levyra.ui.i18n.shareMomentCopy
 import com.luc4n3x.levyra.ui.i18n.VisualCraftText
 import com.luc4n3x.levyra.ui.i18n.visualCraftCopy
+import com.luc4n3x.levyra.ui.share.LyricsShareSheet
 import com.luc4n3x.levyra.ui.share.StoryShareSheet
 import com.luc4n3x.levyra.domain.RepeatMode
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.FormatQuote
 import com.luc4n3x.levyra.ui.isLevyraCompactLandscape
 import com.luc4n3x.levyra.ui.levyraCompactLandscapeVideoPaneWeight
 import com.luc4n3x.levyra.ui.levyraContentMaxWidthDp
@@ -386,6 +388,7 @@ private fun LevyraNowPlayingContent(
     }
     var showTechnicalAudioInfo by remember(track?.id) { mutableStateOf(false) }
     var storySharePositionMs by androidx.compose.runtime.saveable.rememberSaveable(track?.id) { mutableStateOf<Long?>(null) }
+    var showLyricsShare by remember(track?.id) { mutableStateOf(false) }
     var showTrackCredits by remember(track?.id) { mutableStateOf(false) }
     var creditWriters by remember { mutableStateOf<Pair<String, List<String>>?>(null) }
     LaunchedEffect(track?.id, track?.composer, liveRadio) {
@@ -1928,7 +1931,7 @@ private fun LevyraNowPlayingContent(
             )
         }
 
-        val sheetOpen = showActions || showArtistPicker || storySharePositionMs != null || showTechnicalAudioInfo ||
+        val sheetOpen = showActions || showArtistPicker || storySharePositionMs != null || showLyricsShare || showTechnicalAudioInfo ||
             showTrackCredits || showAudioRouteCenter || showDeck || showArtworkPreview || downloadRemovalTrackId != null
         val currentSheetOpenChange by rememberUpdatedState(onSheetOpenChange)
         LaunchedEffect(sheetOpen) { currentSheetOpenChange(sheetOpen) }
@@ -1966,6 +1969,10 @@ private fun LevyraNowPlayingContent(
                 onShareStory = {
                     showActions = false
                     storySharePositionMs = state.positionMs
+                },
+                onShareLyrics = {
+                    showActions = false
+                    showLyricsShare = true
                 },
                 onShareMoment = { seconds -> shareTrackMoment(playerContext, track, seconds, strings) },
                 onSleepTimer = viewModel::openSleepTimer,
@@ -2109,6 +2116,15 @@ private fun LevyraNowPlayingContent(
                 positionMs = storyPosition,
                 durationMs = state.durationMs,
                 onDismiss = { storySharePositionMs = null }
+            )
+        }
+
+        if (showLyricsShare && track != null) {
+            LyricsShareSheet(
+                track = track,
+                lyrics = state.lyrics,
+                positionMs = state.positionMs,
+                onDismiss = { showLyricsShare = false }
             )
         }
 
@@ -2539,6 +2555,7 @@ private fun playerSheetActions(
     onStartRadio: () -> Unit,
     onShare: () -> Unit,
     onShareStory: () -> Unit,
+    onShareLyrics: () -> Unit,
     onShareMoment: (Long) -> Unit,
     onSleepTimer: () -> Unit,
     onSpeed: () -> Unit,
@@ -2657,12 +2674,18 @@ private fun playerSheetActions(
             enabled = !track.isLiveRadio(),
             onClick = onShareStory
         ),
+        PlayerSheetAction(
+            key = "share-lyrics",
+            icon = androidx.compose.material.icons.Icons.Rounded.FormatQuote,
+            label = "Share Lyrics Card",
+            enabled = !track.isLiveRadio() && state.lyrics.isNotEmpty(),
+            onClick = onShareLyrics
+        ),
         playerDislikeAction(icons, track, state, strings, onToggleDislike),
         shareMomentSeconds(state.positionMs, state.durationMs)
             ?.takeIf {
                 !state.isResolving &&
-                    !track.isLiveRadio() &&
-                    PlaybackSourceIdentity.sourceVideoId(track).isNotBlank()
+                    !track.isLiveRadio()
             }
             ?.let { seconds ->
                 PlayerSheetAction(
@@ -2760,10 +2783,15 @@ internal fun formatPlaybackSpeed(speed: Float): String =
 
 private fun shareTrack(context: Context, track: Track, strings: LevyraStrings) {
     val videoId = PlaybackSourceIdentity.sourceVideoId(track)
+    val playUrl = buildPlayableShareUrl(
+        title = track.title,
+        artist = track.artist,
+        videoId = videoId
+    )
     val text = buildString {
         append(track.title)
         if (track.artist.isNotBlank()) append(" — ").append(track.artist)
-        if (videoId.isNotBlank()) append("\n").append(youtubeWatchUrl(videoId))
+        append("\n").append(playUrl)
     }
     val intent = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
@@ -2775,7 +2803,6 @@ private fun shareTrack(context: Context, track: Track, strings: LevyraStrings) {
 
 private fun shareTrackMoment(context: Context, track: Track, seconds: Long, strings: LevyraStrings) {
     val videoId = PlaybackSourceIdentity.sourceVideoId(track)
-    if (videoId.isBlank()) return
     val intent = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
         putExtra(Intent.EXTRA_SUBJECT, shareMomentSubject(track.title, track.artist))

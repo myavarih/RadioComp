@@ -160,6 +160,20 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="levyra" android:host="playlist" />
                 <data android:scheme="levyra" android:host="jam" />
+                <data android:scheme="levyra" android:host="play" />
+            </intent-filter>
+            <intent-filter android:autoVerify="false">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="https"
+                    android:host="levyra-mornye-proxy.myavarih.workers.dev"
+                    android:pathPrefix="/play" />
+                <data
+                    android:scheme="https"
+                    android:host="levyra-mornye-proxy.myavarih.workers.dev"
+                    android:pathPrefix="/jam" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

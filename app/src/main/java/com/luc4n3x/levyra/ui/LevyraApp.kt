@@ -2296,6 +2296,40 @@ fun LevyraApp(
             LevyraLaunchActions.pendingJamCode.value = null
         }
     }
+    val pendingPlayTrackLink by LevyraLaunchActions.pendingPlayTrackLink
+    LaunchedEffect(pendingPlayTrackLink) {
+        pendingPlayTrackLink?.let { req ->
+            LevyraLaunchActions.pendingPlayTrackLink.value = null
+            val trackId = req.videoId.ifBlank {
+                "share:${req.artist.lowercase()}:${req.title.lowercase()}"
+            }
+            val sharedTrack = com.luc4n3x.levyra.domain.Track(
+                id = trackId,
+                title = req.title.ifBlank { req.videoId },
+                artist = req.artist,
+                album = "",
+                durationMs = 0L,
+                thumbnailUrl = "",
+                largeThumbnailUrl = "",
+                videoUrl = if (req.videoId.isNotBlank()) com.luc4n3x.levyra.data.youtubeWatchUrl(req.videoId) else "",
+                streamUrl = "",
+                source = "share",
+                moodTags = emptySet(),
+                energy = 50,
+                vocal = 50,
+                replayScore = 0,
+                cacheScore = 0,
+                accentStart = 0,
+                accentEnd = 0
+            )
+            viewModel.selectTab(LevyraTab.Player)
+            viewModel.play(sharedTrack)
+            if (req.startSeconds > 0L) {
+                kotlinx.coroutines.delay(1_800L)
+                viewModel.seekBy(req.startSeconds * 1_000L)
+            }
+        }
+    }
     val pendingArtist by LevyraLaunchActions.pendingArtist
     LaunchedEffect(pendingArtist) {
         pendingArtist?.let { artistName ->

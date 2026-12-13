@@ -6,9 +6,16 @@ import java.util.Locale
 data class JamSessionCode(
     val hostAddress: String,
     val port: Int,
-    val secret: String
+    val secret: String,
+    val remoteRoomId: String = ""
 ) {
+    val isRemote: Boolean get() = remoteRoomId.isNotBlank()
+
     fun encoded(): String {
+        if (isRemote) {
+            require(isValidSecret(secret))
+            return "CF-${remoteRoomId.uppercase(Locale.ROOT)}-${secret.lowercase(Locale.ROOT)}"
+        }
         require(isPrivateIpv4(hostAddress))
         require(port in MIN_PORT..MAX_PORT)
         require(isValidSecret(secret))
@@ -21,9 +28,13 @@ data class JamSessionCode(
         return encodeBase32(bytes)
     }
 
-    fun formatted(): String = encoded().chunked(GROUP_SIZE).joinToString("-")
+    fun formatted(): String = if (isRemote) encoded() else encoded().chunked(GROUP_SIZE).joinToString("-")
 
-    fun deepLink(): String = "$DEEP_LINK_PREFIX${encoded()}"
+    fun deepLink(): String = if (isRemote) {
+        "$REMOTE_SHARE_PREFIX${remoteRoomId.uppercase(Locale.ROOT)}/${secret.lowercase(Locale.ROOT)}"
+    } else {
+        "$DEEP_LINK_PREFIX${encoded()}"
+    }
 
     companion object {
         const val SECRET_BYTES = 16
@@ -34,6 +45,8 @@ data class JamSessionCode(
         const val ENCODED_LENGTH = (TOTAL_BYTES * 8 + 4) / 5
         const val GROUP_SIZE = 6
         const val DEEP_LINK_PREFIX = "levyra://jam/"
+        const val REMOTE_DEEP_LINK_PREFIX = "levyra://jam/cf/"
+        const val REMOTE_SHARE_PREFIX = "https://levyra-mornye-proxy.myavarih.workers.dev/jam/"
         const val MIN_PORT = 1024
         const val MAX_PORT = 65_535
 
@@ -41,7 +54,12 @@ data class JamSessionCode(
         private const val PADDING_BITS = ENCODED_LENGTH * 5 - TOTAL_BYTES * 8
         private const val PADDING_MASK = (1 shl PADDING_BITS) - 1
         private val secretPattern = Regex("[0-9a-fA-F]{${SECRET_BYTES * 2}}")
+        private val remoteRoomPattern = Regex("[A-Za-z0-9]{4,16}")
         private val random = SecureRandom()
+
+        fun newRemoteRoomId(): String = buildString(6) {
+            repeat(6) { append(ALPHABET[random.nextInt(ALPHABET.length)]) }
+        }
 
         fun newSecret(): String {
             val bytes = ByteArray(SECRET_BYTES)
@@ -53,6 +71,7 @@ data class JamSessionCode(
 
         fun parse(raw: String): JamSessionCode? {
             val trimmed = raw.trim()
+            parseRemote(trimmed)?.let { return it }
             val body = if (trimmed.startsWith(DEEP_LINK_PREFIX, ignoreCase = true)) {
                 trimmed.substring(DEEP_LINK_PREFIX.length)
             } else {
@@ -76,6 +95,23 @@ data class JamSessionCode(
             val secret = (ADDRESS_BYTES + PORT_BYTES until TOTAL_BYTES)
                 .joinToString("") { "%02x".format(bytes[it]) }
             return JamSessionCode(address, port, secret)
+        }
+
+        private fun parseRemote(trimmed: String): JamSessionCode? {
+            val pathParts = when {
+                trimmed.startsWith(REMOTE_DEEP_LINK_PREFIX, ignoreCase = true) ->
+                    trimmed.substring(REMOTE_DEEP_LINK_PREFIX.length).split('/').filter(String::isNotBlank)
+                trimmed.startsWith("https://", ignoreCase = true) && trimmed.contains("/jam/", ignoreCase = true) ->
+                    trimmed.substringAfter("/jam/").substringBefore('?').split('/').filter(String::isNotBlank)
+                trimmed.startsWith("CF-", ignoreCase = true) ->
+                    trimmed.substring(3).split('-').filter(String::isNotBlank)
+                else -> return null
+            }
+            if (pathParts.size < 2) return null
+            val roomId = pathParts[0].trim().uppercase(Locale.ROOT)
+            val secret = pathParts[1].trim().lowercase(Locale.ROOT)
+            if (!remoteRoomPattern.matches(roomId) || !isValidSecret(secret)) return null
+            return JamSessionCode(hostAddress = "0.0.0.0", port = 0, secret = secret, remoteRoomId = roomId)
         }
 
         fun isPrivateIpv4(address: String): Boolean {

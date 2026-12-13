@@ -178,6 +178,7 @@ private val LossyBadgeMorph: Morph by lazy {
 
 @Composable
 internal fun DownloadQualityPickerHost(viewModel: LevyraViewModel) {
+    com.luc4n3x.levyra.ui.mornye.MornyeDownloadPickerHost()
     val picker by viewModel.downloadQualityPicker.collectAsStateWithLifecycle()
     val state = picker ?: return
     DownloadQualitySheet(

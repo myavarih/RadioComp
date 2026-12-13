@@ -92,10 +92,13 @@ class AppleMetadataEnricher(private val context: Context) {
         }.takeIf { it.song != null || it.credits != null }
     }
 
-    private fun resolveCountry(country: String?): String =
-        country?.trim()?.uppercase(Locale.ROOT)?.takeIf { it.length == 2 }
-            ?: Locale.getDefault().country.takeIf { it.length == 2 }
-            ?: "IT"
+    private fun resolveCountry(country: String?): String {
+        val raw = country?.trim()?.uppercase(Locale.ROOT)?.takeIf { it.length == 2 }
+            ?: Locale.getDefault().country.takeIf { it.length == 2 }?.uppercase(Locale.ROOT)
+            ?: "US"
+        // Apple Music has no storefront in these regions; fall back to US so catalog & credits succeed.
+        return if (raw in UNSUPPORTED_APPLE_STOREFRONTS) "US" else raw
+    }
 
     private suspend fun matchInternal(track: Track, targetCountry: String): AppleTrackMetadata? {
         val key = cacheKey(track, targetCountry)
@@ -376,6 +379,7 @@ class AppleMetadataEnricher(private val context: Context) {
     companion object {
         private const val APPLE_SEARCH_URL = "https://itunes.apple.com/search"
         private const val APPLE_LOOKUP_URL = "https://itunes.apple.com/lookup"
+        private val UNSUPPORTED_APPLE_STOREFRONTS = setOf("IR", "KP", "SY", "CU", "SD", "AF", "RU", "BY")
         private const val AMP_BASE_URL = "https://amp-api.music.apple.com"
         private const val USER_AGENT = "Levyra/2.3.20 Android"
         private const val CACHE_MAX_ENTRIES = 384

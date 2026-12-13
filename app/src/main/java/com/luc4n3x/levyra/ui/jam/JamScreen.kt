@@ -120,6 +120,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
@@ -139,6 +140,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.luc4n3x.levyra.feature.jam.CloudflareJamMode
 import com.luc4n3x.levyra.feature.jam.JamConnectionState
 import com.luc4n3x.levyra.feature.jam.JamFailure
 import com.luc4n3x.levyra.feature.jam.JamGuestPermission
@@ -301,6 +303,13 @@ private fun JamOverlayContent(
                             selected = selectedPermission,
                             strings = strings,
                             onSelect = { pendingPermissionId = it.id }
+                        )
+                        val remoteUnison = CloudflareJamMode.remoteEnabled.collectAsState().value
+                        JamSwitchRow(
+                            title = "Remote via Cloudflare",
+                            subtitle = "Sync with 2+ friends over the internet (no VPN). Turn off for local Wi-Fi only.",
+                            checked = remoteUnison,
+                            onCheckedChange = { CloudflareJamMode.setRemoteEnabled(it) }
                         )
                         JamSwitchRow(
                             title = strings.jamApprovalRequired,

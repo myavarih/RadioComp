@@ -498,6 +498,13 @@ internal class OfflineDownloadsController(
             uiState.update { it.copy(offlineExportMessage = "${strings.alreadyOffline}: ${track.title}") }
             return
         }
+        if (com.luc4n3x.levyra.data.mornye.MornyeBridge.currentSettings().flacDownloadsEnabled) {
+            com.luc4n3x.levyra.data.mornye.MornyeBridge.requestDownloadChoice(track) { quality, providerId ->
+                com.luc4n3x.levyra.data.mornye.MornyeBridge.setNextDownloadOverride(track, quality, providerId)
+                startTrackDownload(track, null)
+            }
+            return
+        }
         openDownloadQualityPicker(track, downloadKey)
     }
 

@@ -4,3 +4,11 @@ compatibility_date = "2026-01-01"
 
 # Optional: run `npx wrangler secret put WORKER_TOKEN` to require a shared secret
 # header (X-Levyra-Token) on every request. Leave unset for open personal testing.
+
+[[durable_objects.bindings]]
+name = "UNISON_ROOMS"
+class_name = "UnisonRoom"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["UnisonRoom"]

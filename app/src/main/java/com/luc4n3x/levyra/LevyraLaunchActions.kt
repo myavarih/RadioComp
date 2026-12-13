@@ -47,6 +47,7 @@ object LevyraLaunchActions {
     val pendingRelease = mutableStateOf<ReleaseLaunchRequest?>(null)
     val pendingSharedMedia = mutableStateOf<SharedMediaRequest?>(null)
     val pendingJamCode = mutableStateOf<String?>(null)
+    val pendingPlayTrackLink = mutableStateOf<PlayTrackLinkRequest?>(null)
 
     fun consumeFrom(intent: Intent?) {
         intent ?: return
@@ -77,12 +78,36 @@ object LevyraLaunchActions {
             intent.removeExtra(EXTRA_ARTIST)
         }
         val jamLink = intent.takeIf { it.action == Intent.ACTION_VIEW }?.data
-            ?.takeIf { it.scheme.equals("levyra", ignoreCase = true) && it.host.equals("jam", ignoreCase = true) }
+            ?.takeIf {
+                (it.scheme.equals("levyra", ignoreCase = true) && it.host.equals("jam", ignoreCase = true)) ||
+                    (it.scheme.equals("https", ignoreCase = true) && it.path?.startsWith("/jam/") == true)
+            }
             ?.toString()
         if (jamLink != null && JamSessionCode.parse(jamLink) != null) {
             pendingJamCode.value = jamLink
             intent.setDataAndType(null, null)
             return
+        }
+        val viewUri = intent.takeIf { it.action == Intent.ACTION_VIEW }?.data
+        val isPlayLink = viewUri != null && (
+            (viewUri.scheme.equals("levyra", ignoreCase = true) && viewUri.host.equals("play", ignoreCase = true)) ||
+                (viewUri.scheme.equals("https", ignoreCase = true) && viewUri.path?.startsWith("/play") == true)
+            )
+        if (isPlayLink && viewUri != null) {
+            val title = viewUri.getQueryParameter("t").orEmpty().trim()
+            val artist = viewUri.getQueryParameter("a").orEmpty().trim()
+            val videoId = viewUri.getQueryParameter("v").orEmpty().trim()
+            val seconds = viewUri.getQueryParameter("s")?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+            if (title.isNotBlank() || videoId.isNotBlank()) {
+                pendingPlayTrackLink.value = PlayTrackLinkRequest(
+                    title = title,
+                    artist = artist,
+                    videoId = videoId,
+                    startSeconds = seconds
+                )
+                intent.setDataAndType(null, null)
+                return
+            }
         }
         if (
             !intent.getBooleanExtra(EXTRA_SHARED_MEDIA_CONSUMED, false) &&
@@ -108,4 +133,11 @@ data class ReleaseLaunchRequest(
     val artist: String,
     val artworkUrl: String,
     val year: String
+)
+
+data class PlayTrackLinkRequest(
+    val title: String,
+    val artist: String,
+    val videoId: String,
+    val startSeconds: Long = 0L
 )

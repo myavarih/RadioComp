@@ -200,6 +200,47 @@ export default {
       });
     }
 
+    // Playable deep-link landing page: https://<worker>/play?t=...&a=...&v=...&s=...
+    if (incomingUrl.pathname === "/play") {
+      const esc = (s) =>
+        (s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+      const t = incomingUrl.searchParams.get("t") || "Track";
+      const a = incomingUrl.searchParams.get("a") || "";
+      const deepLink = `levyra://play${incomingUrl.search}`;
+      const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(t)}${a ? " — " + esc(a) : ""}</title><style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0d0e14;color:#fff;font-family:system-ui,-apple-system,sans-serif;text-align:center;padding:24px}.card{max-width:360px;width:100%;background:#171923;border:1px solid rgba(255,255,255,.1);border-radius:24px;padding:28px 24px}h1{font-size:20px;margin:0 0 6px}p{color:rgba(255,255,255,.68);margin:0 0 22px;font-size:14px}a.btn{display:inline-block;background:#22d3ee;color:#090c12;font-weight:700;text-decoration:none;padding:12px 24px;border-radius:14px;font-size:15px}</style></head><body><div class="card"><h1>${esc(t)}</h1><p>${esc(a)}</p><a class="btn" href="${esc(deepLink)}">Open in Levyra</a></div><script>setTimeout(function(){window.location.href=${JSON.stringify(deepLink)};},150);</script></body></html>`;
+      return new Response(html, {
+        status: 200,
+        headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
+      });
+    }
+
+    // Remote Unison WebSocket room relay: wss://<worker>/unison/<roomId>?role=host|guest&secret=...
+    if (incomingUrl.pathname.startsWith("/unison/")) {
+      if (!env || !env.UNISON_ROOMS) {
+        return jsonResponse({ error: "UNISON_ROOMS Durable Object binding not configured" }, 503);
+      }
+      const roomId = incomingUrl.pathname.slice("/unison/".length).split("/")[0].trim().toUpperCase();
+      if (!/^[A-Z0-9]{4,16}$/.test(roomId)) {
+        return jsonResponse({ error: "Invalid room id" }, 400);
+      }
+      const id = env.UNISON_ROOMS.idFromName(roomId);
+      const stub = env.UNISON_ROOMS.get(id);
+      return stub.fetch(request);
+    }
+
+    // Remote Unison join link landing page: https://<worker>/jam/<roomId>/<secret>
+    if (incomingUrl.pathname.startsWith("/jam/")) {
+      const parts = incomingUrl.pathname.slice("/jam/".length).split("/").filter(Boolean);
+      const roomId = (parts[0] || "").toUpperCase();
+      const secret = parts[1] || "";
+      const deepLink = `levyra://jam/cf/${encodeURIComponent(roomId)}/${encodeURIComponent(secret)}`;
+      const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Join Unison · ${roomId}</title><style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0d0e14;color:#fff;font-family:system-ui,-apple-system,sans-serif;text-align:center;padding:24px}.card{max-width:360px;width:100%;background:#171923;border:1px solid rgba(255,255,255,.1);border-radius:24px;padding:28px 24px}h1{font-size:20px;margin:0 0 8px}p{color:rgba(255,255,255,.68);margin:0 0 22px;font-size:14px}a.btn{display:inline-block;background:#22d3ee;color:#090c12;font-weight:700;text-decoration:none;padding:12px 24px;border-radius:14px;font-size:15px}</style></head><body><div class="card"><h1>Join Unison Session</h1><p>Room ${roomId}</p><a class="btn" href="${deepLink}">Open in Levyra</a></div><script>setTimeout(function(){window.location.href=${JSON.stringify(deepLink)};},150);</script></body></html>`;
+      return new Response(html, {
+        status: 200,
+        headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
+      });
+    }
+
     if (incomingUrl.pathname === "/health" || incomingUrl.pathname === "/") {
       return jsonResponse({
         ok: true,
@@ -318,3 +359,120 @@ export default {
     return result;
   },
 };
+
+
+/**
+ * Durable Object powering multi-user Remote Unison rooms (1 host + unlimited guests).
+ * Relays Levyra's existing JamProtocol JSON envelopes over real-time WebSockets.
+ */
+export class UnisonRoom {
+  constructor(state) {
+    this.state = state;
+    this.hostSocket = null;
+    this.roomSecret = "";
+    this.guests = new Map(); // connId -> WebSocket
+  }
+
+  async fetch(request) {
+    if (request.headers.get("Upgrade") !== "websocket") {
+      return new Response("Expected WebSocket upgrade", { status: 426 });
+    }
+    const url = new URL(request.url);
+    const role = (url.searchParams.get("role") || "").toLowerCase();
+    const secret = (url.searchParams.get("secret") || "").trim().toLowerCase();
+    if (!secret || secret.length < 16) {
+      return new Response("Missing secret", { status: 400 });
+    }
+
+    const pair = new WebSocketPair();
+    const [client, server] = Object.values(pair);
+    server.accept();
+
+    if (role === "host") {
+      if (this.hostSocket) {
+        try { this.hostSocket.close(1000, "Replaced"); } catch {}
+      }
+      this.hostSocket = server;
+      this.roomSecret = secret;
+
+      server.addEventListener("message", (event) => {
+        if (typeof event.data !== "string") return;
+        let msg;
+        try { msg = JSON.parse(event.data); } catch { return; }
+        const relay = msg.relay;
+        if (relay === "ping") {
+          try { server.send(JSON.stringify({ relay: "pong" })); } catch {}
+          return;
+        }
+        if (relay === "to_guest" && msg.connId && typeof msg.payload === "string") {
+          const g = this.guests.get(msg.connId);
+          if (g) {
+            try { g.send(msg.payload); } catch { this.guests.delete(msg.connId); }
+          }
+        } else if (relay === "broadcast" && typeof msg.payload === "string") {
+          for (const [cid, g] of this.guests.entries()) {
+            try { g.send(msg.payload); } catch { this.guests.delete(cid); }
+          }
+        } else if (relay === "close_guest" && msg.connId) {
+          const g = this.guests.get(msg.connId);
+          if (g) {
+            this.guests.delete(msg.connId);
+            try { g.close(1000, "Disconnected by host"); } catch {}
+          }
+        }
+      });
+
+      const onHostClose = () => {
+        if (this.hostSocket === server) {
+          this.hostSocket = null;
+          for (const [, g] of this.guests.entries()) {
+            try { g.close(1000, "Host ended session"); } catch {}
+          }
+          this.guests.clear();
+        }
+      };
+      server.addEventListener("close", onHostClose);
+      server.addEventListener("error", onHostClose);
+      return new Response(null, { status: 101, webSocket: client });
+    }
+
+    if (role === "guest") {
+      if (!this.hostSocket || this.roomSecret !== secret) {
+        try { server.close(4001, "Invalid room or host offline"); } catch {}
+        return new Response(null, { status: 101, webSocket: client });
+      }
+      const connId = crypto.randomUUID();
+      this.guests.set(connId, server);
+      try {
+        this.hostSocket.send(JSON.stringify({ relay: "guest_open", connId }));
+      } catch {}
+
+      server.addEventListener("message", (event) => {
+        if (typeof event.data !== "string") return;
+        if (event.data === "__ping__") {
+          try { server.send("__pong__"); } catch {}
+          return;
+        }
+        if (this.hostSocket) {
+          try {
+            this.hostSocket.send(JSON.stringify({ relay: "from_guest", connId, payload: event.data }));
+          } catch {}
+        }
+      });
+
+      const onGuestClose = () => {
+        if (this.guests.delete(connId) && this.hostSocket) {
+          try {
+            this.hostSocket.send(JSON.stringify({ relay: "guest_close", connId }));
+          } catch {}
+        }
+      };
+      server.addEventListener("close", onGuestClose);
+      server.addEventListener("error", onGuestClose);
+      return new Response(null, { status: 101, webSocket: client });
+    }
+
+    server.close(4000, "Invalid role");
+    return new Response(null, { status: 101, webSocket: client });
+  }
+}

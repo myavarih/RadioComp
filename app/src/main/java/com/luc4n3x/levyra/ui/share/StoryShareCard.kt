@@ -26,6 +26,11 @@ import android.text.TextPaint
 import android.text.TextUtils
 import androidx.core.content.FileProvider
 import androidx.core.graphics.ColorUtils
+import coil3.SingletonImageLoader
+import coil3.request.ImageRequest
+import coil3.request.SuccessResult
+import coil3.request.allowHardware
+import coil3.toBitmap
 import com.luc4n3x.levyra.data.ArtworkPaletteCache
 import com.luc4n3x.levyra.data.LevyraArtworkCache
 import com.luc4n3x.levyra.domain.Track
@@ -105,7 +110,47 @@ internal object StoryShareCard {
                     ?: LevyraArtworkCache.localFile(context, track, highRes = false)
             }
         ensureActive()
-        file?.takeIf(File::isFile)?.let { decodeSquare(it) }
+        file?.takeIf(File::isFile)?.let { decodeSquare(it) }?.let { return@withContext it }
+
+        // Fallback via Coil SingletonImageLoader: handles local-artwork://, content://, and
+        // remote URLs (via CF Worker OkHttp + Coil memory/disk cache already populated by player).
+        val loader = SingletonImageLoader.get(context)
+        val candidates = buildList {
+            track.largeThumbnailUrl.trim().takeIf { it.isNotBlank() }?.let(::add)
+            track.thumbnailUrl.trim().takeIf { it.isNotBlank() }?.let(::add)
+            LevyraArtworkCache.artworkUrlCandidates(track, highRes = true).forEach(::add)
+        }.distinct()
+        for (url in candidates) {
+            ensureActive()
+            val bmp = withTimeoutOrNull(ARTWORK_TIMEOUT_MS) {
+                runCatching {
+                    val req = ImageRequest.Builder(context)
+                        .data(url)
+                        .size(900)
+                        .allowHardware(false)
+                        .build()
+                    val result = loader.execute(req)
+                    (result as? SuccessResult)?.image?.toBitmap()
+                }.getOrNull()
+            }
+            if (bmp != null && bmp.width > 0 && bmp.height > 0) {
+                val soft = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && bmp.config == Bitmap.Config.HARDWARE) {
+                    bmp.copy(Bitmap.Config.ARGB_8888, false)
+                } else {
+                    bmp
+                }
+                return@withContext cropCenterSquare(soft)
+            }
+        }
+        null
+    }
+
+    private fun cropCenterSquare(source: Bitmap): Bitmap {
+        val side = min(source.width, source.height).coerceAtLeast(1)
+        if (source.width == source.height) return source
+        val left = (source.width - side) / 2
+        val top = (source.height - side) / 2
+        return Bitmap.createBitmap(source, left, top, side, side)
     }
 
     fun colors(track: Track, artwork: Bitmap?): StoryShareColors {

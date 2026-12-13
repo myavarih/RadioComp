@@ -1,10 +1,23 @@
 package com.luc4n3x.levyra.ui.player
 
-import com.luc4n3x.levyra.data.youtubeWatchUrl
+import android.net.Uri
 import com.luc4n3x.levyra.ui.i18n.SHARE_MOMENT_TIME_TOKEN
 import java.util.Locale
 
 internal const val SHARE_MOMENT_MIN_POSITION_MS = 5_000L
+private const val PLAY_LINK_BASE = "https://levyra-mornye-proxy.myavarih.workers.dev/play"
+
+internal fun buildPlayableShareUrl(
+    title: String,
+    artist: String,
+    videoId: String = "",
+    seconds: Long = 0L
+): String = Uri.parse(PLAY_LINK_BASE).buildUpon().apply {
+    if (title.isNotBlank()) appendQueryParameter("t", title)
+    if (artist.isNotBlank()) appendQueryParameter("a", artist)
+    if (videoId.isNotBlank()) appendQueryParameter("v", videoId)
+    if (seconds > 0L) appendQueryParameter("s", seconds.toString())
+}.build().toString()
 
 internal fun shareMomentSeconds(positionMs: Long, durationMs: Long): Long? {
     if (positionMs < SHARE_MOMENT_MIN_POSITION_MS) return null
@@ -13,7 +26,7 @@ internal fun shareMomentSeconds(positionMs: Long, durationMs: Long): Long? {
 }
 
 internal fun shareMomentUrl(videoId: String, seconds: Long): String =
-    "${youtubeWatchUrl(videoId)}&t=${seconds}s"
+    buildPlayableShareUrl(title = "", artist = "", videoId = videoId, seconds = seconds)
 
 internal fun formatShareMomentTimestamp(seconds: Long): String {
     val hours = seconds / 3_600L
@@ -40,5 +53,5 @@ internal fun shareMomentText(
     append(" (")
     append(fromTemplate.replace(SHARE_MOMENT_TIME_TOKEN, formatShareMomentTimestamp(seconds)))
     append(')')
-    append("\n").append(shareMomentUrl(videoId, seconds))
+    append("\n").append(buildPlayableShareUrl(title, artist, videoId, seconds))
 }
