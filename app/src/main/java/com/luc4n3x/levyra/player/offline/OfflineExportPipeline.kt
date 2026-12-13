@@ -196,6 +196,20 @@ internal class OfflineExportPipeline(
                 ownership = ownership
             ).exportPersonalCollectionTrack(track)
         }
+        if (com.luc4n3x.levyra.data.mornye.MornyeBridge.currentSettings().flacDownloadsEnabled &&
+            com.luc4n3x.levyra.data.mornye.MornyeBridge.hasEnabledExtensions(appContext)
+        ) {
+            return OfflineAudioExporter(
+                context = appContext,
+                resolver = resolver,
+                progress = progress,
+                taskKey = taskKey,
+                settings = settings,
+                downloadQualityKey = downloadQualityKey,
+                ownership = ownership,
+                qualityChoice = qualityChoice
+            ).export(track)
+        }
         var resolved = resolve(track)
         val continuousPrefetchEnabled = settings.resumable && settings.effectiveRateKbps == 0
         if (continuousPrefetchEnabled && supportsContinuousPrefetch(resolved.streamUrl)) {
