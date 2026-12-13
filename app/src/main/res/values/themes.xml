@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Levyra.Base" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowBackground">@color/levyra_black</item>
+        <item name="android:navigationBarColor">@color/levyra_black</item>
+        <item name="android:statusBarColor">@color/levyra_black</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <style name="Theme.Levyra" parent="Theme.Levyra.Base" />
+
+    <style name="Theme.Levyra.SplashIcon" parent="Theme.Levyra" />
+    <style name="Theme.Levyra.SplashIcon.Midnight" parent="Theme.Levyra.SplashIcon" />
+    <style name="Theme.Levyra.SplashIcon.Daylight" parent="Theme.Levyra.SplashIcon" />
+    <style name="Theme.Levyra.SplashIcon.Onyx" parent="Theme.Levyra.SplashIcon" />
+    <style name="Theme.Levyra.SplashIcon.Porcelain" parent="Theme.Levyra.SplashIcon" />
+    <style name="Theme.Levyra.SplashIcon.Graphite" parent="Theme.Levyra.SplashIcon" />
+    <style name="Theme.Levyra.SplashIcon.Ocean" parent="Theme.Levyra.SplashIcon" />
+    <style name="Theme.Levyra.SplashIcon.Forest" parent="Theme.Levyra.SplashIcon" />
+    <style name="Theme.Levyra.SplashIcon.Ember" parent="Theme.Levyra.SplashIcon" />
+    <style name="Theme.Levyra.SplashIcon.Rose" parent="Theme.Levyra.SplashIcon" />
+    <style name="Theme.Levyra.SplashIcon.Violet" parent="Theme.Levyra.SplashIcon" />
+    <style name="Theme.Levyra.SplashIcon.Gold" parent="Theme.Levyra.SplashIcon" />
+
+    <style name="Theme.Levyra.Transparent" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:backgroundDimEnabled">false</item>
+    </style>
+</resources>

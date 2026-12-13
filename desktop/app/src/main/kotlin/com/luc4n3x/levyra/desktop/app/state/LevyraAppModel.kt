@@ -1,0 +1,230 @@
+@file:OptIn(kotlinx.coroutines.FlowPreview::class)
+
+package com.luc4n3x.levyra.desktop.app.state
+
+import com.luc4n3x.levyra.desktop.core.account.BrowserCookieImport
+import com.luc4n3x.levyra.desktop.core.account.DesktopPlaylistSync
+import com.luc4n3x.levyra.desktop.core.account.DesktopYoutubeMusicAccounts
+import com.luc4n3x.levyra.desktop.core.extractor.ExtractorRuntime
+import com.luc4n3x.levyra.desktop.core.model.CollectionRef
+import com.luc4n3x.levyra.desktop.core.model.DesktopSettings
+import com.luc4n3x.levyra.desktop.core.model.Track
+import com.luc4n3x.levyra.desktop.core.storage.AppPaths
+import com.luc4n3x.levyra.desktop.core.storage.LibraryData
+import com.luc4n3x.levyra.desktop.core.storage.LibraryStore
+import com.luc4n3x.levyra.desktop.core.storage.SettingsStore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+
+enum class Destination {
+    HOME,
+    DISCOVER,
+    SEARCH,
+    COLLECTION,
+    LIBRARY,
+    LOCAL_MUSIC,
+    PLAYLIST,
+    SETTINGS,
+    NOW_PLAYING,
+    MOODS,
+    PODCAST,
+    RADIO,
+    CURATED,
+    FOR_YOU
+}
+
+class LevyraAppModel internal constructor(
+    private val scope: CoroutineScope,
+    val paths: AppPaths,
+    private val settingsStore: SettingsStore,
+    val libraryStore: LibraryStore,
+    val catalogController: CatalogController,
+    val discoverController: DiscoverController,
+    val soundtrackController: SoundtrackController,
+    val moodsController: MoodsController,
+    val homeFeedController: HomeFeedController,
+    internal val radioController: RadioController,
+    val exploreController: ExploreController,
+    val podcastController: PodcastController,
+    val lyricsController: LyricsController,
+    val playbackController: PlaybackController,
+    val downloadController: OfflineDownloadController,
+    val localMusicController: LocalMusicController,
+    val discoveryDeckController: DiscoveryDeckController,
+    val youtubeMusicAccounts: DesktopYoutubeMusicAccounts,
+    val browserCookieImport: BrowserCookieImport,
+    val playlistSync: DesktopPlaylistSync,
+    val relayController: RelayController,
+    val donationGoal: com.luc4n3x.levyra.data.donation.DonationGoalRepository
+) {
+    private val destinationState = MutableStateFlow(Destination.HOME)
+    private val previousDestination = MutableStateFlow(Destination.HOME)
+    private val queueVisibleState = MutableStateFlow(false)
+    private val openPlaylistState = MutableStateFlow("")
+    private val noticeFlow = MutableSharedFlow<String>(extraBufferCapacity = 16)
+
+    val destination: StateFlow<Destination> = destinationState.asStateFlow()
+    val queueVisible: StateFlow<Boolean> = queueVisibleState.asStateFlow()
+    val openPlaylistId: StateFlow<String> = openPlaylistState.asStateFlow()
+    val notices: SharedFlow<String> = noticeFlow.asSharedFlow()
+
+    val settings: StateFlow<DesktopSettings> = settingsStore.settings
+    val library: StateFlow<LibraryData> = libraryStore.library
+
+    init {
+        scope.launch {
+            settingsStore.settings.collect { value ->
+                if (value.onboardingCompleted) {
+                    ExtractorRuntime.ensureInitialized(value.language, value.contentCountry)
+                    discoverController.load(value.effectiveChartCountry, value.contentCountry)
+                    soundtrackController.load(value.language.tag)
+                    homeFeedController.load(value.contentCountry, value.language.tag)
+                }
+            }
+        }
+        scope.launch {
+            libraryStore.library
+                .map { library -> library.favorites.size to library.history.firstOrNull()?.track?.id }
+                .distinctUntilChanged()
+                .debounce(DAILY_SEED_DEBOUNCE_MS)
+                .collect {
+                    val value = settingsStore.settings.value
+                    if (value.onboardingCompleted) homeFeedController.load(value.contentCountry, value.language.tag)
+                }
+        }
+        scope.launch {
+            playbackController.messages.collect { message -> noticeFlow.tryEmit(message) }
+        }
+        scope.launch {
+            playbackController.state.map { it.isPlaying }.distinctUntilChanged().collect { playing ->
+                if (playing) discoveryDeckController.onMainPlaybackStarted()
+            }
+        }
+    }
+
+    fun navigate(destination: Destination) {
+        if (destinationState.value == destination) return
+        if (destinationState.value == Destination.FOR_YOU) discoveryDeckController.close()
+        if (destinationState.value == Destination.COLLECTION) {
+            catalogController.clearCollectionHistory()
+        }
+        com.luc4n3x.levyra.desktop.app.DesktopCrashHandler.record("screen ${destinationState.value} -> $destination")
+        previousDestination.value = destinationState.value
+        destinationState.value = destination
+    }
+
+    fun back() {
+        if (destinationState.value == Destination.COLLECTION) {
+            if (catalogController.back()) {
+                return
+            }
+        }
+        if (destinationState.value == Destination.FOR_YOU) discoveryDeckController.close()
+        com.luc4n3x.levyra.desktop.app.DesktopCrashHandler.record("back ${destinationState.value} -> ${previousDestination.value}")
+        destinationState.value = previousDestination.value
+    }
+
+    fun openDiscoveryDeck() {
+        navigate(Destination.FOR_YOU)
+        discoveryDeckController.openSession()
+    }
+
+    fun toggleQueue() {
+        queueVisibleState.value = !queueVisibleState.value
+    }
+
+    fun closeQueue() {
+        queueVisibleState.value = false
+    }
+
+    fun openCollection(ref: CollectionRef) {
+        if (destinationState.value == Destination.COLLECTION) {
+            catalogController.pushCollectionHistory()
+        } else {
+            catalogController.clearCollectionHistory()
+        }
+        catalogController.openCollection(ref)
+        navigate(Destination.COLLECTION)
+    }
+
+    fun openTrackList(ref: CollectionRef, tracks: List<Track>) {
+        if (destinationState.value == Destination.COLLECTION) {
+            catalogController.pushCollectionHistory()
+        } else {
+            catalogController.clearCollectionHistory()
+        }
+        catalogController.showTracks(ref, tracks)
+        navigate(Destination.COLLECTION)
+    }
+
+    fun openTrendingArtist(name: String) {
+        val cached = soundtrackController.artistReferences.value[name.lowercase()]
+        if (cached != null) {
+            openCollection(cached)
+        } else {
+            catalogController.clearCollectionHistory()
+            catalogController.openArtist(name)
+            navigate(Destination.COLLECTION)
+        }
+    }
+
+    fun openCollectionFromUrl(url: String) {
+        if (destinationState.value == Destination.COLLECTION) {
+            catalogController.pushCollectionHistory()
+        } else {
+            catalogController.clearCollectionHistory()
+        }
+        catalogController.openCollectionFromUrl(url) { navigate(Destination.COLLECTION) }
+    }
+
+    fun toggleFollowArtist(artist: CollectionRef) {
+        scope.launch { libraryStore.toggleFollowArtist(artist) }
+    }
+
+    fun togglePinnedArtist(artist: CollectionRef) {
+        scope.launch { libraryStore.togglePinnedArtist(artist) }
+    }
+
+    fun toggleExcludedArtist(artist: CollectionRef) {
+        scope.launch { libraryStore.toggleExcludedArtist(artist) }
+    }
+
+    fun downloadArtistTracks(tracks: List<Track>) {
+        scope.launch { tracks.forEach(downloadController::enqueue) }
+    }
+
+    fun refreshDiscover() {
+        if (settingsStore.current.onboardingCompleted) {
+            val settings = settingsStore.current
+            discoverController.load(settings.effectiveChartCountry, settings.contentCountry, force = true)
+        }
+    }
+
+    fun openPlaylist(playlistId: String) {
+        openPlaylistState.value = playlistId
+        navigate(Destination.PLAYLIST)
+    }
+
+    fun updateSettings(transform: (DesktopSettings) -> DesktopSettings) {
+        settingsStore.update(transform)
+    }
+
+    fun toggleFavorite(track: Track) {
+        libraryStore.toggleFavorite(track)
+    }
+
+    fun notify(message: String) {
+        noticeFlow.tryEmit(message)
+    }
+}
+
+private const val DAILY_SEED_DEBOUNCE_MS = 20_000L
