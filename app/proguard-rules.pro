@@ -40,3 +40,21 @@
 }
 
 -keep class io.github.dovecoteescapee.byedpi.core.** { *; }
+
+# Keep Mornye Rust UniFFI bindings and JNA runtime for R8 release builds
+-keep class uniffi.mornye_mobile.** { *; }
+-keep class com.sun.jna.** { *; }
+-keep class * implements com.sun.jna.Library { *; }
+-keep class * extends com.sun.jna.Structure { *; }
+-keepclassmembers class * extends com.sun.jna.Structure {
+    public <fields>;
+    public <methods>;
+}
+-dontwarn com.sun.jna.**
+-dontwarn java.awt.**
+
+# Strip verbose/debug Timber calls in release for smoother audio/UI hot paths
+-assumenosideeffects class timber.log.Timber {
+    public static void v(...);
+    public static void d(...);
+}

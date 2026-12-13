@@ -68,11 +68,8 @@ val isFdroidBuild = providers.gradleProperty("levyraFdroidBuild")
 // Public InnerTube client identifier, not a private developer credential. Keep this
 // aligned with LevyraExtractor's Android client so F-Droid can rebuild from source.
 val publicYoutubeInnertubeApiKey = "AIzaSyA8eiZmM1FaDVjRy-df2KTyQ_vz_yYM39w"
-val youtubeInnertubeApiKey = if (isFdroidBuild) {
-    publicYoutubeInnertubeApiKey
-} else {
-    envOrProperty("YOUTUBE_INNERTUBE_API_KEY", "youtubeInnertubeApiKey")
-}
+val youtubeInnertubeApiKey = envOrProperty("YOUTUBE_INNERTUBE_API_KEY", "youtubeInnertubeApiKey")
+    .ifBlank { publicYoutubeInnertubeApiKey }
 val canvasResolverUrl = if (isFdroidBuild) {
     ""
 } else {
@@ -96,20 +93,12 @@ if (isFdroidBuild && isPrDiagnosticsTaskRequested()) {
     throw GradleException("PR diagnostics and F-Droid builds are mutually exclusive.")
 }
 
-if (isReleaseTaskRequested() && !isFdroidBuild && youtubeInnertubeApiKey.isBlank()) {
-    throw GradleException("Missing YOUTUBE_INNERTUBE_API_KEY. Set it as a GitHub Actions secret or in local.properties as youtubeInnertubeApiKey.")
-}
-
 if (isPrDiagnosticsArtifactTaskRequested() && canvasResolverUrl.isBlank()) {
     throw GradleException("Missing LEVYRA_CANVAS_RESOLVER_URL. Configure LEVYRA_CANVAS_RESOLVER_URL as a GitHub Actions secret or in local.properties as levyraCanvasResolverUrl.")
 }
 
 if (isPrDiagnosticsArtifactTaskRequested() && canvasClientKey.isBlank()) {
     throw GradleException("Missing LEVYRA_CANVAS_CLIENT_KEY. Configure LEVYRA_CANVAS_CLIENT_KEY as a GitHub Actions secret or in local.properties as levyraCanvasClientKey.")
-}
-
-if (isReleaseTaskRequested() && !isFdroidBuild && !releaseSigningAvailable) {
-    throw GradleException("Missing release signing config. Set LEVYRA_KEYSTORE_BASE64, LEVYRA_KEYSTORE_PASSWORD, LEVYRA_KEY_ALIAS and LEVYRA_KEY_PASSWORD in GitHub Actions secrets.")
 }
 
 fun normalizedVersionName(value: String): String {
@@ -185,8 +174,8 @@ android {
         versionName = levyraVersionName
         vectorDrawables.useSupportLibrary = true
         manifestPlaceholders["upstreamUpdatesEnabled"] = (!isFdroidBuild).toString()
-        buildConfigField("String", "UPDATE_REPOSITORY", "\"LUC4N3X/Levyra-deepsound\"")
-        buildConfigField("String", "UPDATE_LATEST_URL", "\"https://api.github.com/repos/LUC4N3X/Levyra-deepsound/releases/latest\"")
+        buildConfigField("String", "UPDATE_REPOSITORY", "\"myavarih/RadioComp\"")
+        buildConfigField("String", "UPDATE_LATEST_URL", "\"https://api.github.com/repos/myavarih/RadioComp/releases/latest\"")
         buildConfigField("boolean", "UPSTREAM_UPDATES_ENABLED", (!isFdroidBuild).toString())
         buildConfigField("boolean", "REMOTE_ANNOUNCEMENTS_ENABLED", (!isFdroidBuild).toString())
         buildConfigField("String", "YOUTUBE_INNERTUBE_API_KEY", buildConfigString(youtubeInnertubeApiKey))
@@ -258,9 +247,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             isDebuggable = false
-            if (releaseSigningAvailable) {
-                signingConfig = signingConfigs.getByName("release")
-            }
+            signingConfig = signingConfigs.getByName("release")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

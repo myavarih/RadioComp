@@ -21508,7 +21508,7 @@ private fun SettingsMiniButton(
 @Composable
 internal fun LevyraLogoMark(
     size: Dp = 58.dp,
-    contentDescription: String? = "Levyra"
+    contentDescription: String? = "RadioComp"
 ) {
     Box(contentAlignment = Alignment.Center) {
         Box(
@@ -21563,7 +21563,7 @@ internal fun LevyraLogoMark(
 @Composable
 internal fun LevyraWordmark(fontSize: TextUnit = 30.sp) {
     Text(
-        text = "LEVYRA",
+        text = "RADIOCOMP",
         color = LevyraText,
         fontSize = fontSize,
         fontWeight = FontWeight.Black,

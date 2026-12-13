@@ -470,7 +470,7 @@ internal fun LyricsShareSheet(
                             onClick = {
                                 exportAndRun { bmp ->
                                     val ok = StoryShareCard.saveToGallery(context, bmp)
-                                    statusText = if (ok) "Saved to Pictures/Levyra" else "Could not save image"
+                                    statusText = if (ok) "Saved to Pictures/RadioComp" else "Could not save image"
                                 }
                             },
                             enabled = !busy,
@@ -677,7 +677,7 @@ private object LyricsCardRenderer {
             textAlign = if (align == LyricsCardAlign.Center) Paint.Align.CENTER else Paint.Align.LEFT
         }
         val brandX = if (align == LyricsCardAlign.Center) w / 2f else pad
-        canvas.drawText("LEVYRA", brandX, h - pad * 0.65f, brandPaint)
+        canvas.drawText("RADIOCOMP", brandX, h - pad * 0.65f, brandPaint)
 
         return bmp
     }

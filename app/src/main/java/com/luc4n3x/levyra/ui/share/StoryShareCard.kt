@@ -94,7 +94,7 @@ internal object StoryShareCard {
     private const val ARTWORK_TIMEOUT_MS = 6_000L
     private const val SHARE_DIRECTORY = "share/story"
     private const val MAX_CACHE_FILES = 4
-    private const val BRAND = "LEVYRA"
+    private const val BRAND = "RADIOCOMP"
     private const val FALLBACK_START = 0xFF26B2D6.toInt()
     private const val FALLBACK_END = 0xFF6F4CFF.toInt()
     private const val MIDNIGHT = 0xFF0B0C11.toInt()
@@ -221,7 +221,7 @@ internal object StoryShareCard {
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, "levyra-story-${System.currentTimeMillis()}.png")
             put(MediaStore.Images.Media.MIME_TYPE, "image/png")
-            put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/Levyra")
+            put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/RadioComp")
             put(MediaStore.Images.Media.IS_PENDING, 1)
         }
         var pending: Uri? = null
