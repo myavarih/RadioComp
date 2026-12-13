@@ -440,40 +440,70 @@ object MornyeBridge {
             try {
                 val (mgr, _, cache) = ensureInitialized(context)
                 val quality = settings.streamingQuality
-                syncProvidersLocked(mgr, quality)
                 val trackKey = buildTrackKey(track, quality)
                 val enriched = withTimeoutOrNull(8_000L) { resolveIsrcViaDeezer(context, track) } ?: DeezerEnrichment()
-                val requestJson = buildDownloadRequestJson(
-                    track = track,
-                    outputDir = "",
-                    enriched = enriched,
-                    quality = quality,
-                    embedMetadata = false
-                )
-                var res: CacheOnPlayResult = cache.resolveOrDownload(trackKey, requestJson)
-                val skippedVerification = mutableSetOf<String>()
-                var retries = 0
-                while (!res.success && res.error.contains("verification_required", ignoreCase = true) && retries < 3) {
-                    val offending = Regex("extension '([^']+)'").find(res.error)?.groupValues?.getOrNull(1)
-                        ?: res.provider.takeIf { it.isNotBlank() }
-                        ?: break
-                    val verified = promptUserVerification(mgr, offending)
-                    if (verified) {
-                        Timber.i("Mornye verified '%s' — retrying playback", offending)
-                        res = cache.resolveOrDownload(trackKey, requestJson)
-                        retries++
-                        continue
+
+                // Fast 320k / 96k path: try JioSaavn first with its native AAC_320 / AAC_96 quality string
+                // (~7 MB / ~2s, zero verification popups) before Tidal HIGH and Qobuz FLAC fallback.
+                var saavnHit: CacheOnPlayResult? = null
+                if (quality.prefersLossyProviders) {
+                    val installed = parseInstalled(mgr.installed()).filter { it.enabled }.map { it.id }
+                    if ("jiosaavn" in installed) {
+                        val saavnQuality = if (quality == MornyeAudioQuality.DATA_SAVER) "AAC_96" else "AAC_320"
+                        runCatching { mgr.setProviderPriority("download", listOf("jiosaavn")) }
+                        runCatching { mgr.setFallbackProviders(emptyList()) }
+                        val saavnJson = buildDownloadRequestJson(
+                            track = track,
+                            outputDir = "",
+                            enriched = enriched,
+                            quality = quality,
+                            wireQualityOverride = saavnQuality,
+                            embedMetadata = false
+                        )
+                        val saavnRes = cache.resolveOrDownload(trackKey, saavnJson)
+                        if (saavnRes.success && saavnRes.filePath.isNotBlank()) {
+                            saavnHit = saavnRes
+                        } else {
+                            Timber.d("Mornye jiosaavn %s miss for %s: %s", saavnQuality, track.title, saavnRes.error)
+                        }
                     }
-                    if (!skippedVerification.add(offending)) break
-                    Timber.i("Mornye user skipped verification for '%s' — trying next provider", offending)
-                    val remaining = parseInstalled(mgr.installed())
-                        .filter { it.enabled && it.id !in skippedVerification }
-                        .map { it.id }
-                    if (remaining.isEmpty()) break
-                    runCatching { mgr.setProviderPriority("download", remaining) }
-                    runCatching { mgr.setFallbackProviders(remaining) }
-                    res = cache.resolveOrDownload(trackKey, requestJson)
-                    retries++
+                }
+
+                var res: CacheOnPlayResult = saavnHit ?: run {
+                    syncProvidersLocked(mgr, quality)
+                    val requestJson = buildDownloadRequestJson(
+                        track = track,
+                        outputDir = "",
+                        enriched = enriched,
+                        quality = quality,
+                        embedMetadata = false
+                    )
+                    var current = cache.resolveOrDownload(trackKey, requestJson)
+                    val skippedVerification = mutableSetOf<String>()
+                    var retries = 0
+                    while (!current.success && current.error.contains("verification_required", ignoreCase = true) && retries < 3) {
+                        val offending = Regex("extension '([^']+)'").find(current.error)?.groupValues?.getOrNull(1)
+                            ?: current.provider.takeIf { it.isNotBlank() }
+                            ?: break
+                        val verified = promptUserVerification(mgr, offending)
+                        if (verified) {
+                            Timber.i("Mornye verified '%s' — retrying playback", offending)
+                            current = cache.resolveOrDownload(trackKey, requestJson)
+                            retries++
+                            continue
+                        }
+                        if (!skippedVerification.add(offending)) break
+                        Timber.i("Mornye user skipped verification for '%s' — trying next provider", offending)
+                        val remaining = parseInstalled(mgr.installed())
+                            .filter { it.enabled && it.id !in skippedVerification }
+                            .map { it.id }
+                        if (remaining.isEmpty()) break
+                        runCatching { mgr.setProviderPriority("download", remaining) }
+                        runCatching { mgr.setFallbackProviders(remaining) }
+                        current = cache.resolveOrDownload(trackKey, requestJson)
+                        retries++
+                    }
+                    current
                 }
                 if ((!res.success || res.filePath.isBlank()) && quality != MornyeAudioQuality.LOSSLESS) {
                     Timber.i("Mornye %s miss for %s (%s) — falling back to LOSSLESS", quality.id, track.title, res.error)
@@ -674,6 +704,7 @@ object MornyeBridge {
         outputDir: String,
         enriched: DeezerEnrichment = DeezerEnrichment(),
         quality: MornyeAudioQuality = MornyeAudioQuality.HIGH_320,
+        wireQualityOverride: String? = null,
         embedMetadata: Boolean = true
     ): String {
         val effectiveAlbum = track.album.trim().ifBlank { enriched.album }
@@ -688,7 +719,7 @@ object MornyeBridge {
             if (enriched.isrc.isNotBlank()) put("isrc", enriched.isrc)
             if (enriched.deezerId.isNotBlank()) put("deezer_id", enriched.deezerId)
             put("output_dir", outputDir)
-            put("quality", quality.wireQuality)
+            put("quality", wireQualityOverride ?: quality.wireQuality)
             put("embed_metadata", embedMetadata)
             put("embed_lyrics", false)
             put("use_extensions", true)

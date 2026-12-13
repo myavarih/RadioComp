@@ -99,7 +99,9 @@ internal fun PlayerTrackMetadata(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (com.luc4n3x.levyra.ui.theme.LevyraIsAtelier) Spacer(modifier = Modifier.width(LevyraPlayerDesign.MinimumTouchTarget + LevyraPlayerDesign.SpaceMd))
+            if (com.luc4n3x.levyra.ui.theme.LevyraIsAtelier && !ratingCtx.fiveStarMode) {
+                Spacer(modifier = Modifier.width(LevyraPlayerDesign.MinimumTouchTarget + LevyraPlayerDesign.SpaceMd))
+            }
             AnimatedContent(
                 targetState = track,
                 modifier = Modifier.weight(1f),
@@ -108,9 +110,10 @@ internal fun PlayerTrackMetadata(
                 label = "player-metadata"
             ) { shown ->
                 val isCurrent = shown.id == track.id
+                val atelier = com.luc4n3x.levyra.ui.theme.LevyraIsAtelier
                 Column(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = if (com.luc4n3x.levyra.ui.theme.LevyraIsAtelier) Alignment.CenterHorizontally else Alignment.Start
+                    horizontalAlignment = if (atelier) Alignment.CenterHorizontally else Alignment.Start
                 ) {
                     LevyraMediaTitle(
                         text = shown.title,
@@ -125,7 +128,8 @@ internal fun PlayerTrackMetadata(
                         marqueeEnabled = animationsEnabled,
                         iterations = LevyraMarqueeSpec.PlayerIterations,
                         initialDelayMillis = LevyraMarqueeSpec.PlayerInitialDelayMillis,
-                        velocity = LevyraMarqueeSpec.PlayerVelocity
+                        velocity = LevyraMarqueeSpec.PlayerVelocity,
+                        modifier = if (atelier) Modifier.align(Alignment.CenterHorizontally) else Modifier
                     )
                     PlayerArtistText(
                         track = shown,
@@ -135,7 +139,8 @@ internal fun PlayerTrackMetadata(
                             fontSize = artistSize,
                             lineHeight = LevyraTypeRhythm.lineHeight(artistSize),
                             fontWeight = metadataArtistWeight(appleMusic),
-                            letterSpacing = (-0.1).sp
+                            letterSpacing = (-0.1).sp,
+                            textAlign = if (atelier) androidx.compose.ui.text.style.TextAlign.Center else androidx.compose.ui.text.style.TextAlign.Start
                         ),
                         onClickLabel = openArtistLabel,
                         onArtistClick = onArtistClick,
