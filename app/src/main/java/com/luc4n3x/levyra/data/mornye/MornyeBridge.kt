@@ -626,49 +626,114 @@ object MornyeBridge {
             val scope = mgr.environment().grantDownloadDirectories(listOf(outputDir.absolutePath))
             try {
                 val enriched = withTimeoutOrNull(8_000L) { resolveIsrcViaDeezer(context, track) } ?: DeezerEnrichment()
-                val wireQualityOverride = if (chosenProvider == "jiosaavn") {
-                    if (quality == MornyeAudioQuality.DATA_SAVER) "AAC_96" else "AAC_320"
+
+                fun runStrategy(
+                    targetQuality: MornyeAudioQuality,
+                    providerOverride: String?,
+                    wireQualityOverride: String? = null
+                ): JSONObject {
+                    if (providerOverride != null) {
+                        runCatching { mgr.setProviderPriority("download", listOf(providerOverride)) }
+                        runCatching { mgr.setFallbackProviders(emptyList()) }
+                    } else {
+                        syncProvidersLocked(mgr, targetQuality)
+                    }
+                    val reqJson = buildDownloadRequestJson(
+                        track = track,
+                        outputDir = outputDir.absolutePath,
+                        enriched = enriched,
+                        quality = targetQuality,
+                        wireQualityOverride = wireQualityOverride,
+                        embedMetadata = false
+                    )
+                    return JSONObject(mgr.downloadByStrategy(reqJson))
+                }
+
+                var resolved: JSONObject = if (chosenProvider != null) {
+                    // 1. If user picked a specific provider in the Download Picker, try it first.
+                    val wire = if (chosenProvider == "jiosaavn") {
+                        if (quality == MornyeAudioQuality.DATA_SAVER) "AAC_96" else "AAC_320"
+                    } else {
+                        null
+                    }
+                    runStrategy(quality, chosenProvider, wire)
                 } else {
-                    null
+                    // 2. Auto mode: try fast JioSaavn AAC_320 / AAC_96 first for lossy qualities.
+                    var saavnHit: JSONObject? = null
+                    if (quality.prefersLossyProviders) {
+                        val installed = parseInstalled(mgr.installed()).filter { it.enabled }.map { it.id }
+                        if ("jiosaavn" in installed) {
+                            val saavnQuality = if (quality == MornyeAudioQuality.DATA_SAVER) "AAC_96" else "AAC_320"
+                            val saavnParsed = runStrategy(quality, "jiosaavn", saavnQuality)
+                            val saavnPath = saavnParsed.optString("file_path").ifBlank { saavnParsed.optString("filePath") }
+                            if (saavnParsed.optBoolean("success", false) && saavnPath.isNotBlank()) {
+                                saavnHit = saavnParsed
+                            } else {
+                                Timber.d("Mornye download jiosaavn %s miss for %s: %s", saavnQuality, track.title, saavnParsed.optString("error"))
+                            }
+                        }
+                    }
+
+                    // 3. Auto mode main strategy (Tidal / Qobuz / etc.) with verification retry + skip.
+                    saavnHit ?: run {
+                        var current = runStrategy(quality, null)
+                        val skippedVerification = mutableSetOf<String>()
+                        var retries = 0
+                        while (!current.optBoolean("success", false) &&
+                            current.optString("error").contains("verification_required", ignoreCase = true) &&
+                            retries < 3
+                        ) {
+                            val err = current.optString("error")
+                            val offending = Regex("extension '([^']+)'").find(err)?.groupValues?.getOrNull(1)
+                                ?: current.optString("service").takeIf { it.isNotBlank() }
+                                ?: break
+                            if (promptUserVerification(mgr, offending)) {
+                                current = runStrategy(quality, null)
+                                retries++
+                                continue
+                            }
+                            if (!skippedVerification.add(offending)) break
+                            val remaining = parseInstalled(mgr.installed())
+                                .filter { it.enabled && it.id !in skippedVerification }
+                                .map { it.id }
+                            if (remaining.isEmpty()) break
+                            runCatching { mgr.setProviderPriority("download", remaining) }
+                            runCatching { mgr.setFallbackProviders(remaining) }
+                            val retryJson = buildDownloadRequestJson(
+                                track = track,
+                                outputDir = outputDir.absolutePath,
+                                enriched = enriched,
+                                quality = quality,
+                                embedMetadata = false
+                            )
+                            current = JSONObject(mgr.downloadByStrategy(retryJson))
+                            retries++
+                        }
+                        current
+                    }
                 }
-                val requestJson = buildDownloadRequestJson(
-                    track = track,
-                    outputDir = outputDir.absolutePath,
-                    enriched = enriched,
-                    quality = quality,
-                    wireQualityOverride = wireQualityOverride,
-                    embedMetadata = true
-                )
-                var raw = mgr.downloadByStrategy(requestJson)
-                var parsed = JSONObject(raw)
-                var retries = 0
-                while (!parsed.optBoolean("success", false) &&
-                    parsed.optString("error").contains("verification_required", ignoreCase = true) &&
-                    retries < 3
-                ) {
-                    val err = parsed.optString("error")
-                    val offending = Regex("extension '([^']+)'").find(err)?.groupValues?.getOrNull(1)
-                        ?: parsed.optString("service").takeIf { it.isNotBlank() }
-                        ?: break
-                    if (!promptUserVerification(mgr, offending)) break
-                    raw = mgr.downloadByStrategy(requestJson)
-                    parsed = JSONObject(raw)
-                    retries++
+
+                // 4. Automatic LOSSLESS fallback (same as Cache-on-Play streaming!) if chosen/auto quality missed.
+                val initialPath = resolved.optString("file_path").ifBlank { resolved.optString("filePath") }
+                if ((!resolved.optBoolean("success", false) || initialPath.isBlank()) && quality != MornyeAudioQuality.LOSSLESS) {
+                    Timber.i("Mornye download %s miss for %s (%s) — falling back to LOSSLESS", quality.id, track.title, resolved.optString("error"))
+                    resolved = runStrategy(MornyeAudioQuality.LOSSLESS, null)
                 }
-                val success = parsed.optBoolean("success", false)
-                val path = parsed.optString("file_path").ifBlank { parsed.optString("filePath") }
+
+                val success = resolved.optBoolean("success", false)
+                val path = resolved.optString("file_path").ifBlank { resolved.optString("filePath") }
                 if (!success || path.isBlank()) {
-                    Timber.d("Mornye FLAC download miss for %s: %s", track.title, parsed.optString("error"))
+                    Timber.w("Mornye download miss for %s: %s", track.title, resolved.optString("error"))
                     return@withContext null
                 }
                 val file = File(path)
                 if (!file.isFile || file.length() <= 0L) return@withContext null
                 MornyeDownloadOutcome(
                     file = file,
-                    provider = parsed.optString("provider", "mornye"),
-                    codec = parsed.optString("audio_codec").ifBlank { file.extension.uppercase() },
-                    bitDepth = parsed.optInt("bit_depth", 0),
-                    sampleRate = parsed.optInt("sample_rate", 0),
+                    provider = resolved.optString("provider", "mornye"),
+                    codec = resolved.optString("audio_codec").ifBlank { file.extension.uppercase() },
+                    bitDepth = resolved.optInt("bit_depth", 0),
+                    sampleRate = resolved.optInt("sample_rate", 0),
                     cacheHit = false
                 )
             } finally {
