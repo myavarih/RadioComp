@@ -129,6 +129,21 @@ internal object DesktopLinkRouter {
 
         if (scheme == "http" || scheme == "https") {
             val host = uri.host.orEmpty().lowercase(Locale.ROOT)
+            val path = uri.rawPath.orEmpty().lowercase(Locale.ROOT)
+            if (path == "/play") {
+                val query = queryParameters(uri)
+                val videoId = query["v"].orEmpty().trim()
+                if (videoId.isNotBlank()) {
+                    return DesktopLaunchAction.OpenUrl("https://music.youtube.com/watch?v=$videoId")
+                }
+                val fallbackQuery = listOf(query["t"].orEmpty(), query["a"].orEmpty())
+                    .map(String::trim)
+                    .filter(String::isNotBlank)
+                    .joinToString(" ")
+                if (fallbackQuery.isNotBlank()) {
+                    return DesktopLaunchAction.Search(fallbackQuery)
+                }
+            }
             val youtubeHost = host == "youtu.be" ||
                 host.endsWith("youtube.com") ||
                 host.endsWith("music.youtube.com")

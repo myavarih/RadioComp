@@ -308,11 +308,37 @@ fun LevyraRoot(model: LevyraAppModel, onExit: () -> Unit) {
                                     modifier = Modifier
                                         .weight(1f)
                                         .fillMaxHeight(),
-                                    shape = ContentLayerShape,
+                                    shape = if (com.luc4n3x.levyra.desktop.app.ui.theme.LocalIsAtelier.current) {
+                                        RoundedCornerShape(4.dp)
+                                    } else {
+                                        ContentLayerShape
+                                    },
                                     color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (com.luc4n3x.levyra.desktop.app.ui.theme.LocalIsAtelier.current) {
+                                            androidx.compose.ui.graphics.Color(0x26FFFFFF)
+                                        } else {
+                                            MaterialTheme.colorScheme.outlineVariant
+                                        }
+                                    )
                                 ) {
                                     Box(modifier = Modifier.fillMaxSize()) {
+                                        if (com.luc4n3x.levyra.desktop.app.ui.theme.LocalIsAtelier.current) {
+                                            val activeArtwork = playback.current?.artworkUrl.orEmpty()
+                                            val atelierGlow by androidx.compose.runtime.produceState(
+                                                androidx.compose.ui.graphics.Color(0xFF9C94F0),
+                                                activeArtwork
+                                            ) {
+                                                value = com.luc4n3x.levyra.desktop.app.ui.theme.ArtworkPalette.accentFor(activeArtwork)
+                                                    ?: androidx.compose.ui.graphics.Color(0xFF9C94F0)
+                                            }
+                                            com.luc4n3x.levyra.desktop.app.ui.theme.AtelierAmbientBackdrop(
+                                                primary = atelierGlow,
+                                                secondary = androidx.compose.ui.graphics.Color(0xFF2A2556),
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                        }
                                         val discoveryDeck by model.discoveryDeckController.deck.collectAsState()
                                         LaunchedEffect(destination, settings.language) {
                                             if (destination == Destination.HOME) {
@@ -632,6 +658,10 @@ fun LevyraRoot(model: LevyraAppModel, onExit: () -> Unit) {
 
                                                 Destination.SETTINGS -> SettingsScreen(
                                                     relayController = model.relayController,
+                                                    unisonClient = model.unisonClient,
+                                                    mornyeCache = model.mornyeCache,
+                                                    mornyeRustBridge = model.mornyeRustBridge,
+                                                    onSyncCloudStats = model.onSyncCloudStats,
                                                     donationGoal = model.donationGoal,
                                                     settings = settings,
                                                     dataDirectory = model.paths.root.toString(),
@@ -1027,6 +1057,22 @@ private fun PlayerBarHost(
         settings = settings,
         onUpdateSettings = model::updateSettings,
         modifier = modifier,
+        rating = playback.current?.let { current ->
+            model.libraryStore.ratingFor(current)
+        } ?: 0,
+        onRate = { stars ->
+            playback.current?.let { current ->
+                model.libraryStore.setRating(current.asLibraryEntry(), stars)
+            }
+        },
+        onCopyShareLink = {
+            playback.current?.let { current ->
+                com.luc4n3x.levyra.desktop.app.ui.components.copyTextToClipboard(
+                    com.luc4n3x.levyra.desktop.core.share.DesktopShareFormatter.playableLink(current)
+                )
+                model.notify("Link copied")
+            }
+        },
         relaySlot = {
             RelayButton(
                 controller = model.relayController,

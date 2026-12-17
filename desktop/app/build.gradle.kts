@@ -205,7 +205,7 @@ compose.desktop {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe, TargetFormat.Deb, TargetFormat.Rpm)
             packageName = "Levyra"
             packageVersion = levyraDesktopVersion.substringBefore('-').substringBefore('+')
-            description = "Levyra Desktop"
+            description = "RadioComp Desktop"
             copyright = "Copyright (c) LUC4N3X"
             vendor = "LUC4N3X"
             licenseFile.set(rootProject.file("packaging/windows/TERMS.txt"))

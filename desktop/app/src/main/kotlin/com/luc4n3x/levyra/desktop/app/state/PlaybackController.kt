@@ -656,7 +656,7 @@ class PlaybackController(
         activePlayer.setVolume(current.volume)
         activePlayer.setMuted(current.muted)
         applySpeed(settingsStore.current.playbackSpeed, activePlayer)
-        libraryStore.recordPlayback(track)
+        resetPlayCountTracker(track)
         persistSession()
     }
 
@@ -732,7 +732,7 @@ class PlaybackController(
                 durationMs = if (resolved.durationMs > 0L) resolved.durationMs else state.durationMs
             )
         }
-        libraryStore.recordPlayback(enriched)
+        resetPlayCountTracker(enriched)
         persistSession()
     }
 
@@ -1159,7 +1159,7 @@ class PlaybackController(
         }
         advanced.current?.let { track ->
             startSponsorBlockWatch(track)
-            libraryStore.recordPlayback(track)
+            resetPlayCountTracker(track)
         }
         persistSession()
     }
@@ -1382,6 +1382,7 @@ class PlaybackController(
             is PlayerEvent.TimeChanged -> {
                 pendingResumeMs = event.positionMs
                 internalState.update { state -> state.copy(positionMs = event.positionMs) }
+                trackPlayCountProgress(event.positionMs)
                 maybeSkipSponsorSegment(event.positionMs)
                 maybePrefetchNext()
                 maybePrepareHandoff()
@@ -1390,6 +1391,45 @@ class PlaybackController(
             is PlayerEvent.LengthChanged -> if (event.durationMs > 0L) {
                 internalState.update { state -> state.copy(durationMs = event.durationMs) }
             }
+        }
+    }
+
+    private var countedTrackId: String = ""
+    private var countedTrackRecorded: Boolean = false
+    private var lastPositionTickMs: Long = -1L
+    private var accumulatedListenMs: Long = 0L
+
+    private fun resetPlayCountTracker(track: Track) {
+        countedTrackId = track.id
+        countedTrackRecorded = false
+        lastPositionTickMs = -1L
+        accumulatedListenMs = 0L
+    }
+
+    private fun trackPlayCountProgress(positionMs: Long) {
+        val state = internalState.value
+        val track = state.queue.current ?: return
+        if (track.id != countedTrackId) {
+            resetPlayCountTracker(track)
+        }
+        if (countedTrackRecorded) return
+        val prev = lastPositionTickMs
+        lastPositionTickMs = positionMs
+        if (prev >= 0L) {
+            val delta = positionMs - prev
+            if (delta in 1L..3_000L) {
+                accumulatedListenMs += delta
+            }
+        }
+        val durationMs = if (state.durationMs > 0L) state.durationMs else track.durationMs
+        val qualifies = if (durationMs > 0L) {
+            accumulatedListenMs >= 5_000L && accumulatedListenMs * 2L >= durationMs
+        } else {
+            accumulatedListenMs >= 30_000L
+        }
+        if (qualifies) {
+            countedTrackRecorded = true
+            libraryStore.recordPlayback(track)
         }
     }
 

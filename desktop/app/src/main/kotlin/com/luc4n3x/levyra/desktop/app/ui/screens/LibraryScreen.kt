@@ -85,6 +85,16 @@ fun LibraryScreen(
     onDeleteDownload: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    if (com.luc4n3x.levyra.desktop.app.ui.theme.LocalIsAtelier.current) {
+        com.luc4n3x.levyra.desktop.app.ui.atelier.AtelierLibraryScreen(
+            library = library,
+            downloads = downloads,
+            actions = actions,
+            onOpenPlaylist = onOpenPlaylist,
+            modifier = modifier
+        )
+        return
+    }
     val strings = LocalStrings.current
     val shared = remember(strings.languageCode) { SharedStrings.forCode(strings.languageCode) }
     var selectedTab by remember { mutableStateOf<LibraryTab?>(null) }
@@ -98,6 +108,7 @@ fun LibraryScreen(
             .map { it.first().track }
     }
     val pulse = remember(library.history) { libraryPulse(library.history) }
+    val taste = remember(library) { com.luc4n3x.levyra.desktop.core.taste.DesktopTasteEngine.summarize(library) }
     val orderedDownloads = remember(downloads.records) { downloads.records.sortedByDescending { it.updatedAt } }
     val completedCount = orderedDownloads.count { it.status == DownloadStatus.COMPLETED }
     val searchResults = remember(query, library, orderedDownloads) {
@@ -191,6 +202,37 @@ fun LibraryScreen(
                         onOpenRecent = { selectedTab = LibraryTab.HISTORY },
                         onOpenMostPlayed = { selectedTab = LibraryTab.MOST_PLAYED }
                     )
+                }
+                if (taste.totalPlays > 0 || taste.ratedTracks > 0) {
+                    item(key = "library-taste-summary") {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 16.dp)
+                                .clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.72f))
+                                .padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text("Taste Profile", style = MaterialTheme.typography.titleMedium)
+                            Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                                Text("Plays: ${taste.totalPlays}", style = MaterialTheme.typography.bodyMedium)
+                                Text("Rated: ${taste.ratedTracks}", style = MaterialTheme.typography.bodyMedium)
+                                if (taste.fiveStarCount > 0) {
+                                    Text("5★: ${taste.fiveStarCount}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+                                }
+                            }
+                            if (taste.topArtists.isNotEmpty()) {
+                                Text(
+                                    "Top Artists: " + taste.topArtists.take(5).joinToString(" · ") { it.artist },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
                 }
                 if (library.followedArtists.isNotEmpty()) {
                     item(key = "library-followed-artists") {

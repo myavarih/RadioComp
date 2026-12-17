@@ -43,6 +43,12 @@ class LevyraApplication : Application() {
         com.luc4n3x.levyra.data.network.CloudflareWorkerConfig.initialize(this)
         com.luc4n3x.levyra.data.mornye.MornyeBridge.ensurePrefs(this)
         startupScope.launch(Dispatchers.IO) {
+            val sync = com.luc4n3x.levyra.data.network.CloudflareStatsSync.readSettings(this@LevyraApplication)
+            if (sync.enabled && com.luc4n3x.levyra.data.network.CloudflareStatsSync.isValidSyncId(sync.syncId)) {
+                com.luc4n3x.levyra.data.network.CloudflareStatsSync.syncNow(this@LevyraApplication)
+            }
+        }
+        startupScope.launch(Dispatchers.IO) {
             // Deezer discovery needs the network; retry a few times if the first attempt was offline/DNS-failed.
             repeat(4) { attempt ->
                 val profile = com.luc4n3x.levyra.data.LocalTasteProfileStore

@@ -96,6 +96,10 @@ fun SettingsScreen(
     browserCookieImport: BrowserCookieImport? = null,
     playlistSync: com.luc4n3x.levyra.desktop.core.account.DesktopPlaylistSync? = null,
     relayController: RelayController? = null,
+    unisonClient: com.luc4n3x.levyra.desktop.core.unison.DesktopRemoteUnisonClient? = null,
+    mornyeCache: com.luc4n3x.levyra.desktop.core.mornye.DesktopMornyeCacheEngine? = null,
+    mornyeRustBridge: com.luc4n3x.levyra.desktop.core.mornye.DesktopMornyeRustBridge? = null,
+    onSyncCloudStats: (suspend () -> com.luc4n3x.levyra.desktop.core.sync.CloudSyncResult)? = null,
     donationGoal: com.luc4n3x.levyra.data.donation.DonationGoalRepository? = null
 ) {
     val strings = LocalStrings.current
@@ -154,8 +158,28 @@ fun SettingsScreen(
                 RelaySettingsSection(relayController, strings.languageCode)
             }
         }
+        if (page == SettingsPage.PLAYBACK && unisonClient != null) {
+            item(key = "settings-unison") {
+                UnisonSettingsSection(unisonClient)
+            }
+        }
         item(key = "settings-system-$page") {
             Column(verticalArrangement = Arrangement.spacedBy(18.dp)) { SettingsSystemPages(page, strings, settings, dataDirectory, vlcStatus, appVersion, audioOutputDevices, audioOutputDeviceMissing, onUpdate, onBrowseVlc, onVerifyVlc, onOpenDataFolder, onRefreshAudioOutputDevices, onImportPhoneBackup) }
+        }
+        if (page == SettingsPage.STORAGE && mornyeCache != null) {
+            item(key = "settings-mornye-cache") {
+                MornyeSettingsSection(
+                    settings = settings,
+                    mornyeCache = mornyeCache,
+                    rustBridge = mornyeRustBridge,
+                    onUpdate = onUpdate
+                )
+            }
+        }
+        if (page == SettingsPage.CLOUDFLARE_WORKER) {
+            item(key = "settings-cloudflare-worker") {
+                CloudflareWorkerSettingsPage(settings = settings, onUpdate = onUpdate, onSyncNow = onSyncCloudStats)
+            }
         }
         if (page == SettingsPage.ABOUT && donationGoal != null) {
             item(key = "settings-donations") {
@@ -233,7 +257,7 @@ private fun RelaySettingsSection(controller: RelayController, languageCode: Stri
 }
 
 @Composable
-private fun SettingsSection(title: String, content: @Composable () -> Unit) {
+internal fun SettingsSection(title: String, content: @Composable () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -481,7 +505,8 @@ private fun SettingsPrimaryPages(
                 options = listOf(
                     ThemeMode.SYSTEM to strings.settingsThemeSystem,
                     ThemeMode.LIGHT to strings.settingsThemeLight,
-                    ThemeMode.DARK to strings.settingsThemeDark
+                    ThemeMode.DARK to strings.settingsThemeDark,
+                    ThemeMode.ATELIER to "Atelier"
                 ),
                 onSelect = { value -> onUpdate { it.copy(themeMode = value) } }
             )

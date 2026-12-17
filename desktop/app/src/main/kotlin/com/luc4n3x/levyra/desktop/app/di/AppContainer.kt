@@ -73,7 +73,28 @@ class AppContainer {
     val localLibraryStore: LocalLibraryStore = LocalLibraryStore.create(paths)
 
     private val initialSettings = settingsStore.current.also { settings ->
+        com.luc4n3x.levyra.data.network.CloudflareWorkerConfig.configure(
+            com.luc4n3x.levyra.data.network.CloudflareWorkerSettings(
+                enabled = settings.cloudflareWorkerEnabled,
+                baseUrl = settings.cloudflareWorkerUrl,
+                token = settings.cloudflareWorkerToken
+            )
+        )
         ExtractorRuntime.ensureInitialized(settings.language, settings.contentCountry)
+    }
+
+    init {
+        scope.launch {
+            settingsStore.settings.collectLatest { settings ->
+                com.luc4n3x.levyra.data.network.CloudflareWorkerConfig.configure(
+                    com.luc4n3x.levyra.data.network.CloudflareWorkerSettings(
+                        enabled = settings.cloudflareWorkerEnabled,
+                        baseUrl = settings.cloudflareWorkerUrl,
+                        token = settings.cloudflareWorkerToken
+                    )
+                )
+            }
+        }
     }
     val youtubeMusicAccounts = DesktopYoutubeMusicAccounts(paths.root) {
         MoodsRepository.innerTubeLanguage(settingsStore.current.language.tag)
@@ -86,11 +107,31 @@ class AppContainer {
         personalBrowse = youtubeMusicAccounts::browse,
         personalAccount = { youtubeMusicAccounts.activeAccountId }
     )
+    val mornyeCache = com.luc4n3x.levyra.desktop.core.mornye.DesktopMornyeCacheEngine(
+        cacheDir = paths.root.resolve("mornye-cache"),
+        scope = scope,
+        maxCacheBytesProvider = { settingsStore.current.mornyeMaxCacheMb * 1024L * 1024L }
+    )
+    val mornyeRustBridge = com.luc4n3x.levyra.desktop.core.mornye.DesktopMornyeRustBridge(
+        dataRoot = paths.root,
+        registryUrlProvider = { settingsStore.current.mornyeRegistryUrl },
+        maxCacheMbProvider = { settingsStore.current.mornyeMaxCacheMb }
+    )
     private val youtubeResolver = YoutubeStreamResolver()
-    private val streamResolver = DirectStreamResolver(DesktopHighQualityResolver.create(scope, youtubeResolver, paths.root.resolve("cache"),
-        { HighQualityAudioMode.fromStorage(settingsStore.current.highQualityAudioMode) }))
-    private val downloadResolver = DirectStreamResolver(DesktopHighQualityResolver.create(scope, YoutubeStreamResolver(), paths.root.resolve("cache"),
-        { HighQualityAudioMode.fromStorage(settingsStore.current.highQualityAudioMode) }, forDownload = true))
+    private val streamResolver = com.luc4n3x.levyra.desktop.core.mornye.MornyeCachingStreamResolver(
+        delegate = DirectStreamResolver(DesktopHighQualityResolver.create(scope, youtubeResolver, paths.root.resolve("cache"),
+            { HighQualityAudioMode.fromStorage(settingsStore.current.highQualityAudioMode) })),
+        cache = mornyeCache,
+        isEnabled = { settingsStore.current.mornyeCacheOnPlayEnabled },
+        rustBridge = mornyeRustBridge
+    )
+    private val downloadResolver = com.luc4n3x.levyra.desktop.core.mornye.MornyeCachingStreamResolver(
+        delegate = DirectStreamResolver(DesktopHighQualityResolver.create(scope, YoutubeStreamResolver(), paths.root.resolve("cache"),
+            { HighQualityAudioMode.fromStorage(settingsStore.current.highQualityAudioMode) }, forDownload = true)),
+        cache = mornyeCache,
+        isEnabled = { settingsStore.current.mornyeCacheOnPlayEnabled },
+        rustBridge = mornyeRustBridge
+    )
     private val chartsRepository = ChartsRepository(editorial = EditorialCatalog(paths.root.resolve("cache/editorial.json")))
     private val lyricsRepository = LyricsRepository()
     private val sponsorBlockRepository = SponsorBlockRepository()
@@ -209,6 +250,24 @@ class AppContainer {
 
     private val podcastController = PodcastController(scope, PodcastRepository(), PodcastLibraryStore.create(paths), playbackController)
 
+    val unisonClient = com.luc4n3x.levyra.desktop.core.unison.DesktopRemoteUnisonClient(scope)
+
+    suspend fun syncCloudStatsNow(): com.luc4n3x.levyra.desktop.core.sync.CloudSyncResult {
+        val current = settingsStore.current
+        val result = com.luc4n3x.levyra.desktop.core.sync.CloudflareStatsSyncEngine.syncNow(
+            workerBaseUrl = current.cloudflareWorkerUrl,
+            token = current.cloudflareWorkerToken,
+            syncId = current.cloudSyncId,
+            localLibrary = libraryStore.current
+        )
+        val merged = result.mergedLibrary
+        if (result.ok && merged != null) {
+            libraryStore.applyMergedLibrary(merged)
+            settingsStore.update { it.copy(cloudSyncLastSyncedAt = result.syncedAt) }
+        }
+        return result
+    }
+
     val appModel: LevyraAppModel = LevyraAppModel(
         scope = scope,
         paths = paths,
@@ -268,6 +327,10 @@ class AppContainer {
         browserCookieImport = browserCookieImport,
         playlistSync = playlistSync,
         relayController = relayController,
+        unisonClient = unisonClient,
+        mornyeCache = mornyeCache,
+        mornyeRustBridge = mornyeRustBridge,
+        onSyncCloudStats = ::syncCloudStatsNow,
         donationGoal = com.luc4n3x.levyra.data.donation.DonationGoalRepository(
             client = ExtractorHttp.client,
             url = com.luc4n3x.levyra.data.donation.DONATION_GOAL_URL,
@@ -319,9 +382,49 @@ class AppContainer {
         if (initialSettings.resumeOnStartup) {
             playbackController.restoreSession()
         }
+        scope.launch {
+            playbackController.state
+                .map { Triple(it.current?.id, it.isPlaying, it.positionMs / 2_000L) }
+                .distinctUntilChanged()
+                .collect {
+                    val state = playbackController.state.value
+                    val current = state.current ?: return@collect
+                    unisonClient.broadcastPlayback(current, state.positionMs, state.isPlaying)
+                }
+        }
+        scope.launch {
+            unisonClient.incomingSync.collect { sync ->
+                val current = playbackController.state.value.current
+                if (current?.id != sync.trackId) {
+                    val track = com.luc4n3x.levyra.desktop.core.model.Track(
+                        id = sync.trackId,
+                        title = sync.title.ifBlank { sync.trackId },
+                        artist = sync.artist,
+                        artworkUrl = sync.artworkUrl,
+                        durationMs = sync.durationMs,
+                        videoUrl = "https://music.youtube.com/watch?v=${sync.trackId}"
+                    )
+                    playbackController.playTracks(listOf(track), 0)
+                }
+            }
+        }
+        scope.launch {
+            libraryStore.library
+                .map { Triple(it.history.size to it.history.sumOf { h -> h.playCount }, it.ratings, it.favorites.size to it.playlists.map { p -> p.id to p.updatedAt }) }
+                .distinctUntilChanged()
+                .collectLatest {
+                    val s = settingsStore.current
+                    if (!s.cloudSyncEnabled || !com.luc4n3x.levyra.desktop.core.sync.CloudflareStatsSyncEngine.isValidSyncId(s.cloudSyncId)) {
+                        return@collectLatest
+                    }
+                    delay(8_000L)
+                    runCatching { syncCloudStatsNow() }
+                }
+        }
     }
 
     fun shutdown() {
+        unisonClient.disconnect()
         relayController.shutdown()
         localMusicController.shutdown()
         updateController.shutdown()

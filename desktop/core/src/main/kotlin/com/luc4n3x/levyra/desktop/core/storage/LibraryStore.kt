@@ -26,8 +26,35 @@ class LibraryStore(
         } else {
             listOf(track) + data.favorites
         }
-        data.copy(favorites = favorites)
+        val favUpdated = data.favoriteUpdatedAt + (track.id to nowMillis())
+        data.copy(favorites = favorites, favoriteUpdatedAt = favUpdated)
     }
+
+    fun ratingFor(track: Track): Int {
+        val map = state.value.ratings
+        if (map.isEmpty()) return 0
+        map[ratingKey(track)]?.let { return it }
+        if (track.id.isNotBlank()) map[track.id]?.let { return it }
+        return 0
+    }
+
+    fun setRating(track: Track, stars: Int) = mutate { data ->
+        val clamped = stars.coerceIn(0, 5)
+        val key = ratingKey(track)
+        val now = nowMillis()
+        val nextRatings = data.ratings.toMutableMap()
+        val nextUpdated = data.ratingUpdatedAt.toMutableMap()
+        if (clamped == 0) {
+            nextRatings.remove(key)
+            if (track.id.isNotBlank()) nextRatings.remove(track.id)
+        } else {
+            nextRatings[key] = clamped
+        }
+        nextUpdated[key] = now
+        data.copy(ratings = nextRatings, ratingUpdatedAt = nextUpdated)
+    }
+
+    fun applyMergedLibrary(updated: LibraryData) = mutate { updated }
 
     fun toggleFollowArtist(artist: CollectionRef) = mutate { data ->
         data.copy(followedArtists = data.followedArtists.toggleArtist(artist))
@@ -141,11 +168,26 @@ class LibraryStore(
     }
 
     fun recordPlayback(track: Track) = mutate { data ->
+        val deviceId = data.deviceId.ifBlank { "desktop-" + UUID.randomUUID().toString().take(8) }
         val previous = data.history.firstOrNull { it.track.id == track.id }?.playCount ?: 0
+        val prevLocal = data.localDevicePlays[track.id] ?: 0
+        val nextBase = if (track.id in data.basePlayCounts || prevLocal > 0) {
+            data.basePlayCounts
+        } else if (previous > 0) {
+            data.basePlayCounts + (track.id to previous)
+        } else {
+            data.basePlayCounts
+        }
+        val nextLocal = data.localDevicePlays + (track.id to (prevLocal + 1))
         val entry = HistoryEntry(track = track, playedAt = nowMillis(), playCount = previous + 1)
         val history = (listOf(entry) + data.history.filterNot { it.track.id == track.id })
             .take(MAX_HISTORY)
-        data.copy(history = history)
+        data.copy(
+            history = history,
+            deviceId = deviceId,
+            localDevicePlays = nextLocal,
+            basePlayCounts = nextBase
+        )
     }
 
     fun clearHistory() = mutate { data -> data.copy(history = emptyList()) }
@@ -189,6 +231,14 @@ class LibraryStore(
     companion object {
         const val MAX_HISTORY = 200
         const val MAX_RECENT_SEARCHES = 12
+
+        fun ratingKey(artist: String, title: String): String {
+            val a = artist.trim().lowercase(java.util.Locale.ROOT).replace(Regex("\\s+"), " ")
+            val t = title.trim().lowercase(java.util.Locale.ROOT).replace(Regex("\\s+"), " ")
+            return "$a|$t"
+        }
+
+        fun ratingKey(track: Track): String = ratingKey(track.artist, track.title)
 
         fun create(paths: AppPaths): LibraryStore = LibraryStore(
             JsonFileStore(

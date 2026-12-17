@@ -32,7 +32,8 @@ import timber.log.Timber
 import java.util.concurrent.TimeUnit
 
 class ListeningPulseStore(context: Context) : com.luc4n3x.levyra.data.recap.ListeningPulseDataSource {
-    private val database = LevyraDatabase.get(context.applicationContext)
+    private val appContext = context.applicationContext
+    private val database = LevyraDatabase.get(appContext)
     private val dao = database.listenEventsDao()
     private val lifetimeDao = database.listenLifetimeDao()
     private val preferences = LevyraPreferences(context.applicationContext)
@@ -125,8 +126,9 @@ class ListeningPulseStore(context: Context) : com.luc4n3x.levyra.data.recap.List
         playedAt: Long
     ) {
         if (listenedMsDelta == 0L && playDelta == 0 && completionDelta == 0 && eventDelta == 0) return
+        val key = ListenIdentity.trackKey(trackId, title, artist)
         lifetimeDao.addTrackDelta(
-            trackKey = ListenIdentity.trackKey(trackId, title, artist),
+            trackKey = key,
             trackId = trackId.trim(),
             title = title.trim(),
             artist = artist.trim(),
@@ -136,6 +138,9 @@ class ListeningPulseStore(context: Context) : com.luc4n3x.levyra.data.recap.List
             eventCount = eventDelta,
             playedAt = playedAt
         )
+        if (playDelta > 0) {
+            com.luc4n3x.levyra.data.network.CloudflareStatsSync.recordLocalPlay(appContext, trackId.trim().ifBlank { key }, playDelta)
+        }
         val identity = lifetimeArtistIdentity(artist, artistBrowseIds)
         if (identity.key.isNotEmpty()) {
             lifetimeDao.addArtistDelta(

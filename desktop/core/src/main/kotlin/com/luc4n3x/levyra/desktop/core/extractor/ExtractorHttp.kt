@@ -1,5 +1,6 @@
 package com.luc4n3x.levyra.desktop.core.extractor
 
+import com.luc4n3x.levyra.data.network.CloudflareWorkerProxyInterceptor
 import java.util.concurrent.TimeUnit
 import okhttp3.ConnectionPool
 import okhttp3.OkHttpClient
@@ -21,6 +22,7 @@ object ExtractorHttp {
             .readTimeout(25, TimeUnit.SECONDS)
             .writeTimeout(15, TimeUnit.SECONDS)
             .callTimeout(35, TimeUnit.SECONDS)
+            .addInterceptor(CloudflareWorkerProxyInterceptor)
             .addInterceptor(BrotliInterceptor)
             .build()
     }

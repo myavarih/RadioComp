@@ -19,7 +19,8 @@ enum class PreferredCodec {
 enum class ThemeMode {
     SYSTEM,
     LIGHT,
-    DARK
+    DARK,
+    ATELIER
 }
 
 enum class AppLanguage(
@@ -187,7 +188,16 @@ data class DesktopSettings(
     val playlistTrackSorts: Map<String, String> = emptyMap(),
     val appIcon: String = "",
     val listEntrance: String = com.luc4n3x.levyra.domain.ListEntranceStyle.Default.storageValue,
-    val listEntranceOnlyFirst: Boolean = false
+    val listEntranceOnlyFirst: Boolean = false,
+    val cloudflareWorkerEnabled: Boolean = false,
+    val cloudflareWorkerUrl: String = DEFAULT_CLOUDFLARE_WORKER_URL,
+    val cloudflareWorkerToken: String = "",
+    val mornyeCacheOnPlayEnabled: Boolean = true,
+    val mornyeMaxCacheMb: Long = 1024L,
+    val mornyeRegistryUrl: String = DEFAULT_MORNYE_REGISTRY_URL,
+    val cloudSyncEnabled: Boolean = false,
+    val cloudSyncId: String = "",
+    val cloudSyncLastSyncedAt: Long = 0L
 ) {
     val effectiveChartCountry: String get() = chartCountry.ifBlank { contentCountry }
 
@@ -214,7 +224,12 @@ data class DesktopSettings(
         outputLatencyOffsetMs = outputLatencyOffsetMs.coerceIn(-MAX_OUTPUT_LATENCY_OFFSET_MS, MAX_OUTPUT_LATENCY_OFFSET_MS),
         playlistTrackSorts = playlistTrackSorts.boundedPlaylistTrackSorts(),
         appIcon = appIcon.trim().take(MAX_APP_ICON_ID_LENGTH),
-        listEntrance = com.luc4n3x.levyra.domain.ListEntranceStyle.fromStorage(listEntrance).storageValue
+        listEntrance = com.luc4n3x.levyra.domain.ListEntranceStyle.fromStorage(listEntrance).storageValue,
+        cloudflareWorkerUrl = cloudflareWorkerUrl.trim().trimEnd('/').take(512).ifBlank { DEFAULT_CLOUDFLARE_WORKER_URL },
+        cloudflareWorkerToken = cloudflareWorkerToken.trim().take(256),
+        mornyeMaxCacheMb = mornyeMaxCacheMb.coerceIn(128L, 16_384L),
+        mornyeRegistryUrl = mornyeRegistryUrl.trim().take(512).ifBlank { DEFAULT_MORNYE_REGISTRY_URL },
+        cloudSyncId = cloudSyncId.trim().take(64)
     )
 
     companion object {
@@ -227,6 +242,8 @@ data class DesktopSettings(
         const val DEFAULT_SPEED = 1f
 
         const val MAX_CROSSFADE_MS = 12_000
+        const val DEFAULT_CLOUDFLARE_WORKER_URL = "https://levyra-mornye-proxy.myavarih.workers.dev"
+        const val DEFAULT_MORNYE_REGISTRY_URL = "https://raw.githubusercontent.com/mornyeapp/Mornye-Extension/main/registry.json"
 
         val SPEED_STEPS = listOf(0.75f, 1f, 1.25f, 1.5f, 2f)
         val CROSSFADE_STEPS_MS = listOf(0, 2_000, 4_000, 6_000, 8_000, 12_000)

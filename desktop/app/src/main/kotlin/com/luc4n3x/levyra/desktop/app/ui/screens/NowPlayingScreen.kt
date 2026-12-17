@@ -64,6 +64,19 @@ fun NowPlayingScreen(
     modifier: Modifier = Modifier,
     outputLatencyOffsetMs: Int = 0
 ) {
+    if (com.luc4n3x.levyra.desktop.app.ui.theme.LocalIsAtelier.current) {
+        com.luc4n3x.levyra.desktop.app.ui.atelier.AtelierNowPlayingScreen(
+            state = state,
+            playbackStateFlow = playbackStateFlow,
+            lyricsState = lyricsState,
+            actions = actions,
+            onBack = onBack,
+            onJumpTo = onJumpTo,
+            outputLatencyOffsetMs = outputLatencyOffsetMs,
+            modifier = modifier
+        )
+        return
+    }
     val upcomingListState = androidx.compose.foundation.lazy.rememberLazyListState()
     val strings = LocalStrings.current
     val accent = LocalAccentColor.current

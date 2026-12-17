@@ -64,6 +64,10 @@ class LevyraAppModel internal constructor(
     val browserCookieImport: BrowserCookieImport,
     val playlistSync: DesktopPlaylistSync,
     val relayController: RelayController,
+    val unisonClient: com.luc4n3x.levyra.desktop.core.unison.DesktopRemoteUnisonClient,
+    val mornyeCache: com.luc4n3x.levyra.desktop.core.mornye.DesktopMornyeCacheEngine,
+    val mornyeRustBridge: com.luc4n3x.levyra.desktop.core.mornye.DesktopMornyeRustBridge,
+    val onSyncCloudStats: suspend () -> com.luc4n3x.levyra.desktop.core.sync.CloudSyncResult,
     val donationGoal: com.luc4n3x.levyra.data.donation.DonationGoalRepository
 ) {
     private val destinationState = MutableStateFlow(Destination.HOME)

@@ -127,6 +127,20 @@ fun HomeScreen(
     onOpenTracks: (com.luc4n3x.levyra.desktop.core.model.CollectionRef, List<Track>) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    if (com.luc4n3x.levyra.desktop.app.ui.theme.LocalIsAtelier.current) {
+        com.luc4n3x.levyra.desktop.app.ui.atelier.AtelierHomeScreen(
+            library = library,
+            discover = discover,
+            currentTrack = currentTrack,
+            displayName = displayName,
+            actions = actions,
+            onOpenDiscover = onOpenDiscover,
+            onOpenMoods = onOpenMoods,
+            onOpenForYou = onOpenForYou,
+            modifier = modifier
+        )
+        return
+    }
     val strings = LocalStrings.current
     val code = strings.languageCode
     val shared = remember(code) { SharedStrings.forCode(code) }

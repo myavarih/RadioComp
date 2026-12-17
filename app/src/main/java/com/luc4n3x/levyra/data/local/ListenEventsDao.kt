@@ -16,9 +16,8 @@ interface ListenEventsDao {
         SELECT MAX(album) AS title, MAX(artist) AS artist,
                MAX(CASE WHEN largeThumbnailUrl != '' THEN largeThumbnailUrl ELSE thumbnailUrl END) AS artworkUrl,
                SUM(listenedMs) AS listenedMs,
-               SUM(CASE WHEN listenedMs >= :countedPlayMs THEN 1
-                   WHEN completed = 1 AND durationMs > 0 AND durationMs < :countedPlayMs
-                       AND listenedMs * :completionDenominator >= durationMs * :completionNumerator THEN 1
+               SUM(CASE WHEN durationMs > 0 AND listenedMs * :completionDenominator >= durationMs * :completionNumerator THEN 1
+                   WHEN durationMs <= 0 AND listenedMs >= :countedPlayMs THEN 1
                    ELSE 0 END) AS plays
         FROM listen_events
         WHERE startedAt >= :fromMs AND startedAt < :toMs AND listenedMs >= :minimumEventMs AND trim(album) != ''
@@ -84,9 +83,8 @@ interface ListenEventsDao {
         SELECT
             COALESCE(SUM(listenedMs), 0) AS listenedMs,
             COALESCE(SUM(CASE
-                WHEN listenedMs >= :countedPlayMs THEN 1
-                WHEN completed = 1 AND durationMs > 0 AND durationMs < :countedPlayMs
-                    AND listenedMs * :completionDenominator >= durationMs * :completionNumerator THEN 1
+                WHEN durationMs > 0 AND listenedMs * :completionDenominator >= durationMs * :completionNumerator THEN 1
+                WHEN durationMs <= 0 AND listenedMs >= :countedPlayMs THEN 1
                 ELSE 0 END), 0) AS countedPlays,
             COUNT(*) AS eventCount,
             COALESCE(SUM(CASE WHEN completed = 1 THEN 1 ELSE 0 END), 0) AS completedCount,
@@ -111,9 +109,8 @@ interface ListenEventsDao {
             strftime('%Y-%m-%d', startedAt / 1000, 'unixepoch', 'localtime') AS dayKey,
             COALESCE(SUM(listenedMs), 0) AS listenedMs,
             COALESCE(SUM(CASE
-                WHEN listenedMs >= :countedPlayMs THEN 1
-                WHEN completed = 1 AND durationMs > 0 AND durationMs < :countedPlayMs
-                    AND listenedMs * :completionDenominator >= durationMs * :completionNumerator THEN 1
+                WHEN durationMs > 0 AND listenedMs * :completionDenominator >= durationMs * :completionNumerator THEN 1
+                WHEN durationMs <= 0 AND listenedMs >= :countedPlayMs THEN 1
                 ELSE 0 END), 0) AS countedPlays
         FROM listen_events
         WHERE startedAt >= :fromMs AND startedAt < :toMs AND listenedMs >= :minimumEventMs
@@ -158,9 +155,8 @@ interface ListenEventsDao {
             MAX(largeThumbnailUrl) AS largeThumbnailUrl,
             COALESCE(SUM(listenedMs), 0) AS listenedMs,
             COALESCE(SUM(CASE
-                WHEN listenedMs >= :countedPlayMs THEN 1
-                WHEN completed = 1 AND durationMs > 0 AND durationMs < :countedPlayMs
-                    AND listenedMs * :completionDenominator >= durationMs * :completionNumerator THEN 1
+                WHEN durationMs > 0 AND listenedMs * :completionDenominator >= durationMs * :completionNumerator THEN 1
+                WHEN durationMs <= 0 AND listenedMs >= :countedPlayMs THEN 1
                 ELSE 0 END), 0) AS countedPlays
         FROM listen_events
         WHERE startedAt >= :fromMs AND startedAt < :toMs AND listenedMs >= :minimumEventMs
@@ -186,9 +182,8 @@ interface ListenEventsDao {
             MAX(CASE WHEN largeThumbnailUrl != '' THEN largeThumbnailUrl ELSE thumbnailUrl END) AS thumbnailUrl,
             COALESCE(SUM(listenedMs), 0) AS listenedMs,
             COALESCE(SUM(CASE
-                WHEN listenedMs >= :countedPlayMs THEN 1
-                WHEN completed = 1 AND durationMs > 0 AND durationMs < :countedPlayMs
-                    AND listenedMs * :completionDenominator >= durationMs * :completionNumerator THEN 1
+                WHEN durationMs > 0 AND listenedMs * :completionDenominator >= durationMs * :completionNumerator THEN 1
+                WHEN durationMs <= 0 AND listenedMs >= :countedPlayMs THEN 1
                 ELSE 0 END), 0) AS countedPlays,
             COUNT(DISTINCT CASE WHEN trackId != '' THEN trackId ELSE lower(trim(title)) || '|' || lower(trim(artist)) END) AS trackCount
         FROM listen_events
@@ -214,9 +209,8 @@ interface ListenEventsDao {
             startedAt,
             listenedMs,
             CASE
-                WHEN listenedMs >= :countedPlayMs THEN 1
-                WHEN completed = 1 AND durationMs > 0 AND durationMs < :countedPlayMs
-                    AND listenedMs * :completionDenominator >= durationMs * :completionNumerator THEN 1
+                WHEN durationMs > 0 AND listenedMs * :completionDenominator >= durationMs * :completionNumerator THEN 1
+                WHEN durationMs <= 0 AND listenedMs >= :countedPlayMs THEN 1
                 ELSE 0 END AS countedPlays
         FROM listen_events
         WHERE startedAt >= :fromMs AND startedAt < :toMs AND listenedMs >= :minimumEventMs
@@ -261,6 +255,9 @@ interface ListenEventsDao {
         clear()
         if (events.isNotEmpty()) insertAll(events)
     }
+
+    @Query("SELECT * FROM listen_events ORDER BY startedAt DESC LIMIT :limit")
+    suspend fun recentEvents(limit: Int): List<ListenEventEntity>
 
     @Query("SELECT COUNT(*) FROM listen_events")
     suspend fun count(): Int

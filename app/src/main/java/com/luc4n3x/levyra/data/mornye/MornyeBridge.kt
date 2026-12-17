@@ -50,7 +50,7 @@ data class MornyeSettings(
     val streamingQuality: MornyeAudioQuality = MornyeAudioQuality.HIGH_320,
     val downloadQuality: MornyeAudioQuality = MornyeAudioQuality.HIGH_320,
     val maxCacheMb: Long = 1024L,
-    val registryUrls: List<String> = emptyList()
+    val registryUrls: List<String> = listOf("https://raw.githubusercontent.com/mornyeapp/Mornye-Extension/main/registry.json")
 )
 
 data class MornyeInstalledExtension(

@@ -31,7 +31,13 @@ data class LibraryData(
     val followedArtists: List<CollectionRef> = emptyList(),
     val pinnedArtists: List<CollectionRef> = emptyList(),
     val excludedArtists: Map<String, String> = emptyMap(),
-    val playlistSyncs: List<PlaylistSyncLink> = emptyList()
+    val playlistSyncs: List<PlaylistSyncLink> = emptyList(),
+    val ratings: Map<String, Int> = emptyMap(),
+    val ratingUpdatedAt: Map<String, Long> = emptyMap(),
+    val favoriteUpdatedAt: Map<String, Long> = emptyMap(),
+    val deviceId: String = "",
+    val localDevicePlays: Map<String, Int> = emptyMap(),
+    val basePlayCounts: Map<String, Int> = emptyMap()
 )
 
 @Serializable

@@ -107,6 +107,10 @@ kotlin {
     sourceSets.named("main") {
         kotlin.srcDir(rootProject.file("../modules/nexus/src/main/kotlin"))
         kotlin.srcDir(rootProject.file("../modules/automix/src/main/kotlin"))
+        val mornyeBindingsDir = rootProject.file("../mornye_rust_backend/target/bindings/kotlin")
+        if (mornyeBindingsDir.isDirectory) {
+            kotlin.srcDir(mornyeBindingsDir)
+        }
         kotlin.srcDir(sharedAudioSources)
         val sharedCatalogSources = objects.sourceDirectorySet("sharedCatalogSources", "Shared catalog rules").apply {
             androidSourceRoots.forEach { srcDir(it) }

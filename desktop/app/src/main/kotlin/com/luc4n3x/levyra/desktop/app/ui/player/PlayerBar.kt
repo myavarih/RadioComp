@@ -104,7 +104,10 @@ fun PlayerBar(
     settings: DesktopSettings,
     onUpdateSettings: ((DesktopSettings) -> DesktopSettings) -> Unit,
     modifier: Modifier = Modifier,
-    relaySlot: @Composable () -> Unit = {}
+    relaySlot: @Composable () -> Unit = {},
+    rating: Int = 0,
+    onRate: (Int) -> Unit = {},
+    onCopyShareLink: () -> Unit = {}
 ) {
     val strings = LocalStrings.current
     val accent = LocalAccentColor.current
@@ -127,7 +130,8 @@ fun PlayerBar(
         value = ArtworkPalette.accentFor(artworkUrl) ?: accent
     }
     val glow by animateColorAsState(tint, tween(450))
-    val chrome = MaterialTheme.colorScheme.background
+    val isAtelier = com.luc4n3x.levyra.desktop.app.ui.theme.LocalIsAtelier.current
+    val chrome = if (isAtelier) Color(0xFF0E0E10) else MaterialTheme.colorScheme.background
 
     Box(
         modifier = modifier
@@ -137,7 +141,7 @@ fun PlayerBar(
                 drawRect(chrome)
                 drawRect(
                     Brush.horizontalGradient(
-                        0f to glow.copy(alpha = 0.22f),
+                        0f to glow.copy(alpha = if (isAtelier) 0.30f else 0.22f),
                         0.38f to glow.copy(alpha = 0.06f),
                         1f to Color.Transparent
                     )
@@ -162,7 +166,7 @@ fun PlayerBar(
                         modifier = Modifier
                             .size(58.dp)
                             .clickable(enabled = track != null, onClick = onOpenNowPlaying),
-                        cornerRadius = 8.dp,
+                        cornerRadius = if (isAtelier) 3.dp else 8.dp,
                         iconSize = 20.dp
                     )
                     Column(
@@ -198,6 +202,13 @@ fun PlayerBar(
                         enabled = track != null,
                         onClick = onToggleFavorite
                     )
+                    if (track != null) {
+                        com.luc4n3x.levyra.desktop.app.ui.components.InlineStarRatingBar(
+                            rating = rating,
+                            onRate = onRate,
+                            enabled = true
+                        )
+                    }
                     if (track != null && downloadActions != null && !track.isLocalFile && !track.live) {
                         val record = downloadRecord
                         IconButton(

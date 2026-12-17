@@ -173,5 +173,112 @@ internal fun CloudflareWorkerSettingsCard() {
                 fontSize = 12.sp
             )
         }
+
+        var syncEnabled by remember { mutableStateOf(false) }
+        var syncId by remember { mutableStateOf("") }
+        var syncing by remember { mutableStateOf(false) }
+        var syncResult by remember { mutableStateOf<com.luc4n3x.levyra.data.network.CloudflareSyncResult?>(null) }
+
+        LaunchedEffect(Unit) {
+            val s = com.luc4n3x.levyra.data.network.CloudflareStatsSync.readSettings(context)
+            syncEnabled = s.enabled
+            syncId = s.syncId
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Cloudflare Stats & Library Sync",
+                    color = LevyraText,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 14.sp
+                )
+                Text(
+                    text = "Sync play counts, 5-star ratings, favorites, playlists & history across devices.",
+                    color = LevyraMuted,
+                    fontSize = 12.sp
+                )
+            }
+            Switch(
+                checked = syncEnabled,
+                onCheckedChange = { checked ->
+                    syncEnabled = checked
+                    com.luc4n3x.levyra.data.network.CloudflareStatsSync.saveSettings(
+                        context,
+                        com.luc4n3x.levyra.data.network.CloudflareSyncSettings(
+                            enabled = checked,
+                            syncId = syncId
+                        )
+                    )
+                }
+            )
+        }
+
+        OutlinedTextField(
+            value = syncId,
+            onValueChange = { syncId = it },
+            label = { Text("Sync ID (same ID on Android & Desktop)") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            OutlinedButton(
+                onClick = {
+                    val generated = com.luc4n3x.levyra.data.network.CloudflareStatsSync.generateSyncId()
+                    syncId = generated
+                    com.luc4n3x.levyra.data.network.CloudflareStatsSync.saveSettings(
+                        context,
+                        com.luc4n3x.levyra.data.network.CloudflareSyncSettings(enabled = syncEnabled, syncId = generated)
+                    )
+                },
+                modifier = Modifier.weight(1f)
+            ) {
+                Text("Generate ID")
+            }
+
+            Button(
+                enabled = !syncing && syncId.isNotBlank(),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = LevyraCyan,
+                    contentColor = LevyraOnAccent
+                ),
+                onClick = {
+                    CloudflareWorkerConfig.save(
+                        context,
+                        CloudflareWorkerSettings(enabled = enabled, baseUrl = baseUrl, token = token)
+                    )
+                    com.luc4n3x.levyra.data.network.CloudflareStatsSync.saveSettings(
+                        context,
+                        com.luc4n3x.levyra.data.network.CloudflareSyncSettings(enabled = syncEnabled, syncId = syncId.trim())
+                    )
+                    syncing = true
+                    syncResult = null
+                    scope.launch {
+                        syncResult = com.luc4n3x.levyra.data.network.CloudflareStatsSync.syncNow(context)
+                        syncing = false
+                    }
+                },
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(if (syncing) "Syncing..." else "Sync Now")
+            }
+        }
+
+        syncResult?.let { res ->
+            Text(
+                text = if (res.ok) "OK: ${res.message}" else "Failed: ${res.message}",
+                color = if (res.ok) LevyraCyan else androidx.compose.ui.graphics.Color(0xFFFF6B6B),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium
+            )
+        }
     }
 }

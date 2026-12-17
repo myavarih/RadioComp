@@ -319,7 +319,7 @@ fun stringsFor(
     val extras = DesktopExtras.forTag(language.tag)
     return LevyraStrings(
         languageCode = language.tag,
-        appName = "Levyra",
+        appName = "RadioComp",
         navHome = shared.home,
         navDiscover = shared.explore,
         navSearch = shared.search,

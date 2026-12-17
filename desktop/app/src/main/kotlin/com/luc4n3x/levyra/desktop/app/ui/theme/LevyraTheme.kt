@@ -21,6 +21,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import com.luc4n3x.levyra.domain.FluidMotion
@@ -231,17 +232,136 @@ object LevyraMotion {
 
 val LocalAccentColor = compositionLocalOf { LevyraCyan }
 
+private val AtelierAccent = Color(0xFF9C94F0)
+private val AtelierAccentBright = Color(0xFFCBC5FF)
+private val AtelierOnAccent = Color(0xFF0E0B24)
+
+private val AtelierColors = darkColorScheme(
+    primary = AtelierAccent,
+    onPrimary = AtelierOnAccent,
+    primaryContainer = Color(0xFF1F1F23),
+    onPrimaryContainer = AtelierAccentBright,
+    secondary = Color(0xFFA3A2AD),
+    onSecondary = Color(0xFF070708),
+    secondaryContainer = Color(0xFF151518),
+    onSecondaryContainer = Color(0xFFF2F2F5),
+    tertiary = AtelierAccentBright,
+    onTertiary = AtelierOnAccent,
+    tertiaryContainer = Color(0xFF1F1F23),
+    onTertiaryContainer = AtelierAccentBright,
+    background = Color(0xFF070708),
+    onBackground = Color(0xFFF2F2F5),
+    surface = Color(0xFF070708),
+    onSurface = Color(0xFFF2F2F5),
+    surfaceVariant = Color(0xFF151518),
+    onSurfaceVariant = Color(0xFFA3A2AD),
+    surfaceTint = Color.Transparent,
+    surfaceDim = Color(0xFF070708),
+    surfaceBright = Color(0xFF1F1F23),
+    surfaceContainerLowest = Color(0xFF070708),
+    surfaceContainerLow = Color(0xFF0E0E10),
+    surfaceContainer = Color(0xFF151518),
+    surfaceContainerHigh = Color(0xFF1F1F23),
+    surfaceContainerHighest = Color(0xFF29292E),
+    inverseSurface = Color(0xFFF2F2F5),
+    inverseOnSurface = Color(0xFF070708),
+    inversePrimary = AtelierOnAccent,
+    outline = Color(0x33FFFFFF),
+    outlineVariant = Color(0x1AFFFFFF),
+    error = Color(0xFFE08A6E),
+    onError = Color(0xFF070708)
+)
+
+private val AtelierTypography = Typography(
+    displayLarge = TextStyle(platformStyle = CrispText, fontSize = 48.sp, fontWeight = FontWeight.Light, lineHeight = 56.sp, letterSpacing = (-1.0).sp),
+    displayMedium = TextStyle(platformStyle = CrispText, fontSize = 38.sp, fontWeight = FontWeight.Light, lineHeight = 46.sp, letterSpacing = (-0.8).sp),
+    displaySmall = TextStyle(platformStyle = CrispText, fontSize = 32.sp, fontWeight = FontWeight.Normal, lineHeight = 40.sp, letterSpacing = (-0.5).sp),
+    headlineLarge = TextStyle(platformStyle = CrispText, fontSize = 28.sp, fontWeight = FontWeight.Normal, lineHeight = 36.sp, letterSpacing = (-0.4).sp),
+    headlineMedium = TextStyle(platformStyle = CrispText, fontSize = 24.sp, fontWeight = FontWeight.Medium, lineHeight = 30.sp, letterSpacing = (-0.3).sp),
+    headlineSmall = TextStyle(platformStyle = CrispText, fontSize = 20.sp, fontWeight = FontWeight.Medium, lineHeight = 26.sp, letterSpacing = (-0.2).sp),
+    titleLarge = TextStyle(platformStyle = CrispText, fontSize = 19.sp, fontWeight = FontWeight.Medium, lineHeight = 25.sp),
+    titleMedium = TextStyle(platformStyle = CrispText, fontSize = 16.sp, fontWeight = FontWeight.Medium, lineHeight = 22.sp),
+    titleSmall = TextStyle(platformStyle = CrispText, fontSize = 14.sp, fontWeight = FontWeight.Medium, lineHeight = 20.sp),
+    bodyLarge = TextStyle(platformStyle = CrispText, fontSize = 15.sp, fontWeight = FontWeight.Normal, lineHeight = 22.sp),
+    bodyMedium = TextStyle(platformStyle = CrispText, fontSize = 13.sp, fontWeight = FontWeight.Normal, lineHeight = 19.sp),
+    bodySmall = TextStyle(platformStyle = CrispText, fontSize = 12.sp, fontWeight = FontWeight.Normal, lineHeight = 16.sp),
+    labelLarge = TextStyle(platformStyle = CrispText, fontSize = 13.sp, fontWeight = FontWeight.Medium, lineHeight = 18.sp, letterSpacing = 0.2.sp),
+    labelMedium = TextStyle(platformStyle = CrispText, fontSize = 11.sp, fontWeight = FontWeight.Medium, lineHeight = 15.sp, letterSpacing = 1.6.sp),
+    labelSmall = TextStyle(platformStyle = CrispText, fontSize = 10.sp, fontWeight = FontWeight.Medium, lineHeight = 14.sp, letterSpacing = 1.8.sp)
+)
+
+private val AtelierShapes = Shapes(
+    extraSmall = RoundedCornerShape(3.dp),
+    small = RoundedCornerShape(4.dp),
+    medium = RoundedCornerShape(10.dp),
+    large = RoundedCornerShape(16.dp),
+    extraLarge = RoundedCornerShape(24.dp)
+)
+
+val LocalIsAtelier = compositionLocalOf { false }
+
+@Composable
+fun AtelierAmbientBackdrop(
+    primary: Color,
+    secondary: Color = AtelierAccent,
+    modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier
+) {
+    val animatedPrimary = androidx.compose.animation.animateColorAsState(primary, tween(520))
+    val animatedSecondary = androidx.compose.animation.animateColorAsState(secondary, tween(520))
+    val p = animatedPrimary.value
+    val s = animatedSecondary.value
+    androidx.compose.foundation.layout.Box(
+        modifier = modifier.drawWithCache {
+            val w = size.width
+            val h = size.height
+            val bg = Color(0xFF070708)
+            val b1 = androidx.compose.ui.graphics.Brush.radialGradient(
+                colors = listOf(p.copy(alpha = 0.28f), p.copy(alpha = 0.08f), Color.Transparent),
+                center = androidx.compose.ui.geometry.Offset(w * 0.14f, h * 0.08f),
+                radius = maxOf(w, h) * 0.72f
+            )
+            val b2 = androidx.compose.ui.graphics.Brush.radialGradient(
+                colors = listOf(s.copy(alpha = 0.22f), s.copy(alpha = 0.06f), Color.Transparent),
+                center = androidx.compose.ui.geometry.Offset(w * 0.88f, h * 0.82f),
+                radius = maxOf(w, h) * 0.68f
+            )
+            onDrawBehind {
+                drawRect(bg)
+                drawRect(b1)
+                drawRect(b2)
+            }
+        }
+    )
+}
+
 @Composable
 fun LevyraTheme(themeMode: ThemeMode, content: @Composable () -> Unit) {
+    if (themeMode == ThemeMode.ATELIER) {
+        androidx.compose.runtime.CompositionLocalProvider(
+            LocalAccentColor provides AtelierAccent,
+            LocalIsAtelier provides true
+        ) {
+            MaterialTheme(
+                colorScheme = AtelierColors,
+                typography = AtelierTypography,
+                shapes = AtelierShapes,
+                content = content
+            )
+        }
+        return
+    }
     val dark = when (themeMode) {
         ThemeMode.DARK -> true
         ThemeMode.LIGHT -> false
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
+        ThemeMode.ATELIER -> true
     }
-    MaterialTheme(
-        colorScheme = if (dark) DarkColors else LightColors,
-        typography = LevyraTypography,
-        shapes = LevyraShapes,
-        content = content
-    )
+    androidx.compose.runtime.CompositionLocalProvider(LocalIsAtelier provides false) {
+        MaterialTheme(
+            colorScheme = if (dark) DarkColors else LightColors,
+            typography = LevyraTypography,
+            shapes = LevyraShapes,
+            content = content
+        )
+    }
 }

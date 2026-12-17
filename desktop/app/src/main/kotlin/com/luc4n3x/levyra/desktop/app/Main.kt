@@ -110,7 +110,12 @@ fun main(args: Array<String>) {
         setSingletonImageLoaderFactory { context ->
             ImageLoader.Builder(context)
                 .components {
-                    add(OkHttpNetworkFetcherFactory(concurrentRequestStrategy = ::DeDupeConcurrentRequestStrategy))
+                    add(
+                        OkHttpNetworkFetcherFactory(
+                            callFactory = { com.luc4n3x.levyra.desktop.core.extractor.ExtractorHttp.client },
+                            concurrentRequestStrategy = ::DeDupeConcurrentRequestStrategy
+                        )
+                    )
                     add(ArtworkResolutionInterceptor(resolveStringModels = false))
                     add(YoutubeAvatarFallbackInterceptor())
                 }
@@ -265,6 +270,7 @@ fun main(args: Array<String>) {
             val systemDark = isSystemInDarkTheme()
             val darkWindow = when (settings.themeMode) {
                 ThemeMode.DARK -> true
+                ThemeMode.ATELIER -> true
                 ThemeMode.LIGHT -> false
                 ThemeMode.SYSTEM -> systemDark
             }

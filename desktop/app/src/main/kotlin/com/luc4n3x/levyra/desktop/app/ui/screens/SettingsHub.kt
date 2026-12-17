@@ -55,6 +55,7 @@ internal enum class SettingsPage(val group: SettingsHubText, val icon: ImageVect
     PROFILE(SettingsHubText.Library, LevyraIcons.Artist, SectionTints.Sky),
     STORAGE(SettingsHubText.Library, OfflineIcons.Folder, SectionTints.Mint),
     VLC(SettingsHubText.System, LevyraIcons.Disc, SectionTints.Amber),
+    CLOUDFLARE_WORKER(SettingsHubText.System, LevyraIcons.Radio, SectionTints.Sky),
     SHORTCUTS(SettingsHubText.System, LevyraIcons.Menu, SectionTints.Lavender),
     ABOUT(SettingsHubText.System, LevyraIcons.Radio, SectionTints.Amber);
 
@@ -67,6 +68,7 @@ internal enum class SettingsPage(val group: SettingsHubText, val icon: ImageVect
         PROFILE -> strings.settingsProfile
         STORAGE -> strings.settingsStorage
         VLC -> strings.settingsVlc
+        CLOUDFLARE_WORKER -> "Cloudflare Worker"
         SHORTCUTS -> strings.settingsShortcuts
         ABOUT -> strings.settingsAbout
     }
@@ -80,6 +82,7 @@ internal enum class SettingsPage(val group: SettingsHubText, val icon: ImageVect
         PROFILE -> strings.settingsCountry
         STORAGE -> strings.settingsOpenFolder
         VLC -> strings.settingsVlc
+        CLOUDFLARE_WORKER -> "Proxy & Worker URL"
         SHORTCUTS -> strings.settingsShortcuts
         ABOUT -> strings.settingsAbout
     }
