@@ -247,7 +247,8 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             isDebuggable = false
-            signingConfig = signingConfigs.getByName("release")
+            // F-Droid builds must stay unsigned; F-Droid signs the APK itself.
+            signingConfig = if (isFdroidBuild) null else signingConfigs.getByName("release")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

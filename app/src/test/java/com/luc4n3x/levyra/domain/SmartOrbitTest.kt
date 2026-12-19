@@ -209,7 +209,7 @@ class SmartOrbitTest {
     }
 
     @Test
-    fun significantProgressUsesCountedPlayCriterion() {
+    fun significantProgressUsesThirtySecondsOrEightyPercent() {
         assertFalse(ListenPlayPolicy.isSignificantProgress(29_000L, 200_000L))
         assertTrue(ListenPlayPolicy.isSignificantProgress(30_000L, 200_000L))
         assertFalse(ListenPlayPolicy.isSignificantProgress(4_000L, 5_000L))

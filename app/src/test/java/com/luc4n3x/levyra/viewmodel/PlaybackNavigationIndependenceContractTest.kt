@@ -81,7 +81,7 @@ class PlaybackNavigationIndependenceContractTest {
         val destinations = readSource("ui/ExploreDestinationScreens.kt")
         val samples = readSource("ui/ExploreSamplesScreen.kt")
 
-        assertTrue(app.contains("backEnabled = !rootOverlayOpen && state.selectedTab == LevyraTab.Explore"))
+        assertTrue(app.contains("backEnabled = !rootOverlayOpen && state.selectedTab != LevyraTab.Player"))
         assertTrue(destinations.contains("BackHandler(enabled = backEnabled, onBack = onBack)"))
         assertTrue(samples.contains("BackHandler(enabled = backEnabled, onBack = onDismiss)"))
         assertFalse(destinations.contains("BackHandler(onBack = onBack)"))

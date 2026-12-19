@@ -23,7 +23,7 @@ class PlayerShareMomentTest {
 
     @Test
     fun linkStartsPlaybackAtTheSharedSecond() {
-        assertEquals("https://www.youtube.com/watch?v=abc123&t=83s", shareMomentUrl("abc123", 83L))
+        assertEquals("https://levyra-mornye-proxy.myavarih.workers.dev/play?v=abc123&s=83", shareMomentUrl("abc123", 83L))
     }
 
     @Test
@@ -40,7 +40,7 @@ class PlayerShareMomentTest {
         try {
             assertEquals("1:02:03", formatShareMomentTimestamp(3_723L))
             assertEquals(
-                "Song (من 1:23)\nhttps://www.youtube.com/watch?v=abc123&t=83s",
+                "Song (من 1:23)\nhttps://levyra-mornye-proxy.myavarih.workers.dev/play?t=Song&v=abc123&s=83",
                 shareMomentText("Song", "", "abc123", 83L, "من $SHARE_MOMENT_TIME_TOKEN")
             )
         } finally {
@@ -51,11 +51,11 @@ class PlayerShareMomentTest {
     @Test
     fun sharedTextNamesTheMomentAndCarriesTheLink() {
         assertEquals(
-            "Song — Artist (from 1:23)\nhttps://www.youtube.com/watch?v=abc123&t=83s",
+            "Song — Artist (from 1:23)\nhttps://levyra-mornye-proxy.myavarih.workers.dev/play?t=Song&a=Artist&v=abc123&s=83",
             shareMomentText("Song", "Artist", "abc123", 83L, "from {time}")
         )
         assertEquals(
-            "Song (0:07 から)\nhttps://www.youtube.com/watch?v=abc123&t=7s",
+            "Song (0:07 から)\nhttps://levyra-mornye-proxy.myavarih.workers.dev/play?t=Song&v=abc123&s=7",
             shareMomentText("Song", "", "abc123", 7L, "{time} から")
         )
     }
