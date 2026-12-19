@@ -117,17 +117,24 @@ case "$(uname -s)" in
   *) echo "Error: use macOS or Linux for this build script." >&2; exit 1 ;;
 esac
 
-# Build separately from bindgen so CLI and cargo-metadata features are not
-# enabled in the shipped library through Cargo's workspace feature unification.
-cargo build --locked --release -p mornye-mobile
-# Bindgen discovers each crate's uniffi.toml through Cargo metadata.
-for language in kotlin swift; do
-  cargo run --locked -p mornye-bindgen -- generate \
-    --library "$HOST_LIBRARY" \
-    --language "$language" \
-    --out-dir "$CARGO_TARGET_DIR/bindings/$language" \
-    --no-format
-done
+# CI sets MORNYE_SKIP_HOST_BINDGEN=1 for android builds: the Kotlin bindings
+# are committed under mornye_rust_backend/bindings/, so the host build and
+# bindgen pass (~10 min) would only regenerate identical output.
+if [[ "${MORNYE_SKIP_HOST_BINDGEN:-0}" == "1" && "$PLATFORM" == "android" ]]; then
+  echo "Skipping host build and bindgen (MORNYE_SKIP_HOST_BINDGEN=1)."
+else
+  # Build separately from bindgen so CLI and cargo-metadata features are not
+  # enabled in the shipped library through Cargo's workspace feature unification.
+  cargo build --locked --release -p mornye-mobile
+  # Bindgen discovers each crate's uniffi.toml through Cargo metadata.
+  for language in kotlin swift; do
+    cargo run --locked -p mornye-bindgen -- generate \
+      --library "$HOST_LIBRARY" \
+      --language "$language" \
+      --out-dir "$CARGO_TARGET_DIR/bindings/$language" \
+      --no-format
+  done
+fi
 
 if [[ "$PLATFORM" == "android" ]]; then
   if [[ -z "${ANDROID_NDK_HOME:-}" ]]; then
