@@ -492,6 +492,9 @@ jobs:
             --dependency extractor \
             | tee artifacts/levyra-extractor-dependency.txt
 
+      - name: Build Mornye Android Libraries
+        uses: ./.github/actions/build-mornye-android
+
       - name: Nightly Release Build
         shell: bash
         run: |

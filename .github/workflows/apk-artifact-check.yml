@@ -169,6 +169,9 @@ jobs:
             -alias "${LEVYRA_KEY_ALIAS}" \
             >/dev/null
 
+      - name: Build Mornye Android Libraries
+        uses: ./.github/actions/build-mornye-android
+
       - name: Build PR Diagnostics APK
         shell: bash
         run: |

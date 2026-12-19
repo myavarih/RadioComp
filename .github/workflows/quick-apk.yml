@@ -39,7 +39,7 @@ jobs:
   quick-apk:
     name: Build quick APK
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     env:
       YOUTUBE_INNERTUBE_API_KEY: ${{ secrets.YOUTUBE_INNERTUBE_API_KEY }}
       LEVYRA_CANVAS_RESOLVER_URL: ${{ secrets.LEVYRA_CANVAS_RESOLVER_URL }}
@@ -110,6 +110,9 @@ jobs:
           rm -f "${LEVYRA_KEYSTORE_FILE}"
           printf "%s" "${LEVYRA_KEYSTORE_BASE64}" | tr -d '\r\n' | base64 --decode > "${LEVYRA_KEYSTORE_FILE}"
           keytool -list -keystore "${LEVYRA_KEYSTORE_FILE}" -storepass "${LEVYRA_KEYSTORE_PASSWORD}" -alias "${LEVYRA_KEY_ALIAS}" >/dev/null
+
+      - name: Build Mornye Android Libraries
+        uses: ./.github/actions/build-mornye-android
 
       - name: Build APK
         shell: bash
