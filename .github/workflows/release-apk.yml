@@ -274,6 +274,9 @@ jobs:
             -PlevyraVersionName="${VERSION}" \
             -PlevyraVersionCode="${VERSION_CODE}"
 
+      - name: Build Mornye Android Libraries
+        uses: ./.github/actions/build-mornye-android
+
       - name: Build Signed Release APK
         if: steps.version.outputs.publish == 'true'
         shell: bash
@@ -657,6 +660,9 @@ jobs:
             -storepass "${LEVYRA_KEYSTORE_PASSWORD}" \
             -alias "${LEVYRA_KEY_ALIAS}" \
             >/dev/null
+
+      - name: Build Mornye Android Libraries
+        uses: ./.github/actions/build-mornye-android
 
       - name: Build Signed F-Droid APK
         shell: bash
