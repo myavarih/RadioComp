@@ -210,7 +210,7 @@ android {
         sourceSets.getByName("main").assets.directories.add("src/upstream/assets")
     }
     // Mornye Rust backend (extension engine + Rust Cache-on-Play)
-    sourceSets.getByName("main").kotlin.directories.add("../mornye_rust_backend/target/bindings/kotlin")
+    sourceSets.getByName("main").kotlin.directories.add("../mornye_rust_backend/bindings/kotlin")
     sourceSets.getByName("main").jniLibs.directories.add("../mornye_rust_backend/target/android/jniLibs")
     sourceSets.getByName("debug").kotlin.directories.add("src/noDiagnostics/java")
     sourceSets.getByName("release").kotlin.directories.add("src/noDiagnostics/java")
