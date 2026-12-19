@@ -337,7 +337,9 @@ configurations.configureEach {
 }
 
 dependencies {
-    implementation("net.java.dev.jna:jna:5.19.1@aar")
+    implementation(libs.jna) {
+        artifact { type = "aar" }
+    }
     implementation(libs.zxing.embedded)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.webkit)

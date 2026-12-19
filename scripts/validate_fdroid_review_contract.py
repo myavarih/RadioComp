@@ -59,6 +59,7 @@ FDROID_RUNTIME_DEPENDENCIES = {
     "shimmer": "com.valentinilk.shimmer:compose-shimmer",
     "chucker.no.op": "com.github.chuckerteam.chucker:library-no-op",
     "desugar.jdk.libs.nio": "com.android.tools:desugar_jdk_libs_nio",
+    "jna": "net.java.dev.jna:jna",
 }
 
 RUNTIME_DEPENDENCY_CALL = re.compile(
