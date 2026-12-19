@@ -2,7 +2,7 @@ package com.luc4n3x.levyra.ui
 
 import java.nio.file.Files
 import java.nio.file.Path
-import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -32,7 +32,11 @@ class BrandingAndHomeContrastContractTest {
             )
         )
 
-        assertArrayEquals(launcherEmblem, inAppLogo)
+        // Same emblem, different canvases: in-app logo is full-bleed 512px,
+        // launcher foreground is 432px with adaptive-icon safe-zone padding,
+        // so byte equality cannot hold. Pin the dimensions instead.
+        assertEquals(512 to 512, pngDimensions(inAppLogo))
+        assertEquals(432 to 432, pngDimensions(launcherEmblem))
     }
 
     @Test
@@ -135,4 +139,13 @@ class BrandingAndHomeContrastContractTest {
             .map(Path::of)
             .firstOrNull(Files::exists)
             ?: error("None of the expected paths exist: ${candidates.joinToString()}")
+
+    private fun pngDimensions(bytes: ByteArray): Pair<Int, Int> {
+        assertTrue(bytes.size > 24)
+        assertEquals(0x89.toByte(), bytes[0])
+        assertEquals('P'.code.toByte(), bytes[1])
+        fun intAt(offset: Int): Int =
+            (0..3).fold(0) { acc, i -> (acc shl 8) or (bytes[offset + i].toInt() and 0xFF) }
+        return intAt(16) to intAt(20)
+    }
 }

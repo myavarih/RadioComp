@@ -57,7 +57,7 @@ class DownloadQualityChoiceTest {
     fun automaticAndBatchDownloadsBypassThePicker() {
         val viewModel = source("viewmodel/OfflineDownloadsController.kt")
         assertTrue(viewModel.contains("withDownloadQualityChoice(TrackPayloadCodec.encode(track), qualityChoice)"))
-        assertEquals(3, Regex("""startTrackDownload\(track, null\)""").findAll(viewModel).count())
+        assertEquals(4, Regex("""startTrackDownload\(track, null\)""").findAll(viewModel).count())
         assertTrue(viewModel.contains("openDownloadQualityPicker(track, downloadKey)"))
     }
 

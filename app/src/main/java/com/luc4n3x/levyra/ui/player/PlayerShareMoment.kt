@@ -1,7 +1,7 @@
 package com.luc4n3x.levyra.ui.player
 
-import android.net.Uri
 import com.luc4n3x.levyra.ui.i18n.SHARE_MOMENT_TIME_TOKEN
+import java.net.URLEncoder
 import java.util.Locale
 
 internal const val SHARE_MOMENT_MIN_POSITION_MS = 5_000L
@@ -12,12 +12,21 @@ internal fun buildPlayableShareUrl(
     artist: String,
     videoId: String = "",
     seconds: Long = 0L
-): String = Uri.parse(PLAY_LINK_BASE).buildUpon().apply {
-    if (title.isNotBlank()) appendQueryParameter("t", title)
-    if (artist.isNotBlank()) appendQueryParameter("a", artist)
-    if (videoId.isNotBlank()) appendQueryParameter("v", videoId)
-    if (seconds > 0L) appendQueryParameter("s", seconds.toString())
-}.build().toString()
+): String {
+    val params = buildList {
+        if (title.isNotBlank()) add("t" to title)
+        if (artist.isNotBlank()) add("a" to artist)
+        if (videoId.isNotBlank()) add("v" to videoId)
+        if (seconds > 0L) add("s" to seconds.toString())
+    }
+    if (params.isEmpty()) return PLAY_LINK_BASE
+    return params.joinToString(separator = "&", prefix = "$PLAY_LINK_BASE?") { (key, value) ->
+        "$key=${encodeQueryParameter(value)}"
+    }
+}
+
+private fun encodeQueryParameter(value: String): String =
+    URLEncoder.encode(value, Charsets.UTF_8.name()).replace("+", "%20")
 
 internal fun shareMomentSeconds(positionMs: Long, durationMs: Long): Long? {
     if (positionMs < SHARE_MOMENT_MIN_POSITION_MS) return null
