@@ -47,9 +47,11 @@ runs:
     - name: Build Mornye Android libraries
       shell: bash
       env:
-        ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/30.0.16248370
         MORNYE_SKIP_HOST_BINDGEN: "1"
-      run: bash scripts/build_mornye_rust.sh android
+      run: |
+        set -euo pipefail
+        export ANDROID_NDK_HOME="${ANDROID_HOME}/ndk/30.0.16248370"
+        bash scripts/build_mornye_rust.sh android
 
     - name: Verify Mornye Android libraries
       shell: bash
