@@ -19,6 +19,10 @@ cp -R mornye_rust_backend/target/bindings/kotlin/. mornye_rust_backend/bindings/
 
 Then commit the updated files under `kotlin/` together with the Rust change.
 
+`uniffi.toml` sets `disable_java_cleaner = true` so the generated bindings
+use only the JNA cleaner: `java.lang.ref.Cleaner` requires API 33 (minSdk is
+26) and fails Android Lint's NewApi check.
+
 Note: only the Kotlin bindings are committed. The native library
 (`libmornye_mobile.so`) is still build output under
 `mornye_rust_backend/target/android/jniLibs/` and is not tracked.
