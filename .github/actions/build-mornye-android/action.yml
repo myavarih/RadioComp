@@ -1,0 +1,62 @@
+name: Build Mornye Rust Android libraries
+description: >-
+  Builds libmornye_mobile.so for arm64-v8a and armeabi-v7a and stages them
+  under mornye_rust_backend/target/android/jniLibs, where the app module's
+  jniLibs source set picks them up. Without this step CI APKs ship without
+  the Mornye native library and the backend fails at runtime.
+
+runs:
+  using: composite
+  steps:
+    - name: Install Android NDK 30
+      shell: bash
+      run: |
+        set -euo pipefail
+        SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
+        yes | "${SDKMANAGER}" --licenses >/dev/null || true
+        for attempt in 1 2 3; do
+          if "${SDKMANAGER}" "ndk;30.0.16248370"; then
+            break
+          fi
+          if [[ "${attempt}" == "3" ]]; then
+            echo "Failed to install ndk;30.0.16248370 after 3 attempts." >&2
+            exit 1
+          fi
+          sleep 10
+        done
+        test -d "${ANDROID_HOME}/ndk/30.0.16248370"
+
+    - name: Install pinned Rust toolchain
+      shell: bash
+      working-directory: mornye_rust_backend
+      run: |
+        set -euo pipefail
+        rustup toolchain install
+        rustup target add aarch64-linux-android armv7-linux-androideabi
+
+    - name: Cache Cargo registry and Mornye target
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cargo/registry
+          mornye_rust_backend/target
+        key: mornye-android-${{ runner.os }}-${{ hashFiles('mornye_rust_backend/Cargo.lock', 'mornye_rust_backend/rust-toolchain.toml', 'scripts/build_mornye_rust.sh') }}
+        restore-keys: |
+          mornye-android-${{ runner.os }}-
+
+    - name: Build Mornye Android libraries
+      shell: bash
+      env:
+        ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/30.0.16248370
+        MORNYE_SKIP_HOST_BINDGEN: "1"
+      run: bash scripts/build_mornye_rust.sh android
+
+    - name: Verify Mornye Android libraries
+      shell: bash
+      run: |
+        set -euo pipefail
+        for abi in arm64-v8a armeabi-v7a; do
+          so="mornye_rust_backend/target/android/jniLibs/${abi}/libmornye_mobile.so"
+          test -s "${so}"
+          ls -lh "${so}"
+        done

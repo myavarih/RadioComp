@@ -116,8 +116,8 @@ Android Gradle runs `scripts/build_rust_backend.sh android` in its
 `buildRustBackend` task before `preBuild`, so a normal Flutter build is
 enough. For a manual build:
 
-- Set `ANDROID_NDK_HOME` to NDK 30.0.16248370 (the version CI installs in
-  `.github/workflows/ci.yml` and `android/app/build.gradle.kts` uses).
+- Set `ANDROID_NDK_HOME` to NDK 30.0.16248370 (the version CI installs via
+  `.github/actions/build-mornye-android`).
 - `MORNYE_RUST_ANDROID_ABIS` selects `arm64-v8a`, `armeabi-v7a` or both
   (comma-separated; the default is both).
 - Libraries link against API 24 with 16 KB page alignment.
