@@ -29,18 +29,14 @@ class ListenPlayPolicyTest {
     }
 
     @Test
-    fun `short track at or above 80 percent completion counts`() {
-        assertTrue(ListenPlayPolicy.isCountedPlay(16_000L, 20_000L, true))
+    fun `short track at or above half duration counts`() {
+        assertTrue(ListenPlayPolicy.isCountedPlay(10_000L, 20_000L, false))
+        assertTrue(ListenPlayPolicy.isCountedPlay(19_000L, 20_000L, false))
     }
 
     @Test
-    fun `short track below completion threshold does not count`() {
-        assertFalse(ListenPlayPolicy.isCountedPlay(5_000L, 20_000L, true))
-    }
-
-    @Test
-    fun `short track not completed does not count even at 95 percent`() {
-        assertFalse(ListenPlayPolicy.isCountedPlay(19_000L, 20_000L, false))
+    fun `short track below half duration does not count`() {
+        assertFalse(ListenPlayPolicy.isCountedPlay(9_000L, 20_000L, true))
     }
 
     @Test

@@ -25,7 +25,12 @@ Builds:
     subdir: app
     gradle:
       - yes
-    prebuild: sdkmanager "platforms;android-37.0" "build-tools;36.0.0"
+    prebuild:
+      - sdkmanager "platforms;android-37.0" "build-tools;36.0.0" "ndk;30.0.16248370"
+      - cd ../mornye_rust_backend && rustup toolchain install && rustup target add aarch64-linux-android armv7-linux-androideabi
+      - cd .. && ANDROID_NDK_HOME=$$SDK$$/ndk/30.0.16248370 MORNYE_SKIP_HOST_BINDGEN=1 bash scripts/build_mornye_rust.sh android
+      - test -s ../mornye_rust_backend/target/android/jniLibs/arm64-v8a/libmornye_mobile.so
+      - test -s ../mornye_rust_backend/target/android/jniLibs/armeabi-v7a/libmornye_mobile.so
     scanignore:
       - app/build.gradle.kts
     scandelete:

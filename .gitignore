@@ -38,6 +38,8 @@ skills-lock.json
 # Rust build artifacts
 mornye_rust_backend/target/
 
-docs/assets/
+docs/assets/*
+!docs/assets/contributors/
+!docs/assets/contributors/*.svg
 
 .wrangler/

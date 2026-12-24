@@ -321,7 +321,7 @@ class ListeningPulseEngineTest {
         artist: String = "Artist",
         artistBrowseIds: List<String> = emptyList(),
         listenedMs: Long = 30_000L,
-        durationMs: Long = 180_000L,
+        durationMs: Long = 60_000L,
         completed: Boolean = false,
         startedAt: Long,
         thumbnailUrl: String = ""
