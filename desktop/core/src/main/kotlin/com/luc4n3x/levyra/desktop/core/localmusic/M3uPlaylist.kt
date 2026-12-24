@@ -107,6 +107,40 @@ object M3uPlaylist {
         }
     }
 
+    fun exportLibraryForAi(
+        tracks: List<Track>,
+        ratings: Map<String, Int>,
+        playCounts: Map<String, Int>
+    ): String = buildString(tracks.size * 96) {
+        append("# RadioComp Library Catalog (${tracks.size} tracks)").append(LINE_SEPARATOR)
+        append("# Give this file to Claude or any AI and ask for an .m3u8 playlist.").append(LINE_SEPARATOR)
+        append("# Columns: Artist | Title | Album | Rating | Plays | DurationSec | Location").append(LINE_SEPARATOR)
+        tracks.forEach { track ->
+            val key = "${track.artist.trim().lowercase()}|${track.title.trim().lowercase()}"
+            val rating = ratings[key] ?: ratings[track.id] ?: 0
+            val plays = playCounts[track.id] ?: 0
+            val location = track.offlinePath.ifBlank { track.videoUrl.ifBlank { track.id } }
+            append(track.artist.replace('|', '/').trim()).append(" | ")
+            append(track.title.replace('|', '/').trim()).append(" | ")
+            append(track.album.replace('|', '/').trim()).append(" | ")
+            append(if (rating > 0) "${rating}★" else "-").append(" | ")
+            append(plays).append(" | ")
+            append((track.durationMs / 1000L).coerceAtLeast(0L)).append(" | ")
+            append(location.replace('|', '/').trim()).append(LINE_SEPARATOR)
+        }
+    }
+
+    fun matchByMetadata(entry: M3uEntry, candidates: List<Track>): Track? {
+        val targetArtist = entry.artist.trim().lowercase()
+        val targetTitle = entry.title.trim().lowercase()
+        if (targetTitle.isBlank()) return null
+        return candidates.firstOrNull { track ->
+            track.title.trim().lowercase() == targetTitle &&
+                (targetArtist.isBlank() || track.artist.trim().lowercase() == targetArtist ||
+                    track.artist.trim().lowercase().contains(targetArtist))
+        }
+    }
+
     private fun displayLabel(track: Track): String =
         if (track.artist.isBlank()) track.title else "${track.artist} - ${track.title}"
 

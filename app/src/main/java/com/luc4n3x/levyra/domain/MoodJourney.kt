@@ -273,6 +273,13 @@ object MoodEvidence {
     private val tagCues: Map<String, Cue> = mapOf(
         "gym" to Cue(0.9f, null), "workout" to Cue(0.92f, null), "energy" to Cue(0.85f, null), "bass" to Cue(0.78f, null),
         "party" to Cue(0.88f, 0.8f), "dance" to Cue(0.82f, 0.75f), "trap" to Cue(0.7f, 0.42f), "rap" to Cue(0.68f, null),
+        "hip-hop" to Cue(0.68f, 0.52f), "hip hop" to Cue(0.68f, 0.52f), "pop" to Cue(0.66f, 0.72f),
+        "electronic" to Cue(0.8f, 0.62f), "edm" to Cue(0.88f, 0.72f), "house" to Cue(0.82f, 0.7f), "techno" to Cue(0.86f, 0.48f),
+        "indie" to Cue(0.52f, 0.58f), "alternative" to Cue(0.62f, 0.48f), "folk" to Cue(0.32f, 0.58f),
+        "r&b" to Cue(0.45f, 0.6f), "soul" to Cue(0.46f, 0.65f), "blues" to Cue(0.38f, 0.35f),
+        "funk" to Cue(0.76f, 0.8f), "disco" to Cue(0.82f, 0.84f), "punk" to Cue(0.88f, 0.42f),
+        "reggae" to Cue(0.54f, 0.78f), "latin" to Cue(0.74f, 0.78f), "country" to Cue(0.52f, 0.62f),
+        "soundtrack" to Cue(0.48f, 0.5f), "instrumental" to Cue(0.32f, 0.52f), "persian" to Cue(0.5f, 0.52f), "world" to Cue(0.54f, 0.6f),
         "night" to Cue(0.4f, null), "chill" to Cue(0.3f, 0.6f), "ambient" to Cue(0.15f, 0.5f), "focus" to Cue(0.35f, 0.5f),
         "deep" to Cue(0.4f, null), "sad" to Cue(0.25f, 0.15f), "rnb" to Cue(0.45f, 0.6f), "acoustic" to Cue(0.25f, null),
         "sleep" to Cue(0.08f, 0.45f), "rock" to Cue(0.75f, null), "metal" to Cue(0.92f, 0.3f), "classical" to Cue(0.25f, 0.55f),

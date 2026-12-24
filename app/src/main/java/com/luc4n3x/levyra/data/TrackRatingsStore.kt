@@ -31,6 +31,12 @@ object TrackRatingsStore {
     private val lock = Any()
     private val _ratings = MutableStateFlow<Map<String, Int>>(emptyMap())
     val ratingsFlow: StateFlow<Map<String, Int>> = _ratings.asStateFlow()
+    private var ratingRecords: MutableMap<String, RatingRecord> = LinkedHashMap()
+
+    data class RatingRecord(
+        val stars: Int,
+        val updatedAt: Long
+    )
 
     private val _fiveStarMode = MutableStateFlow(false)
     val fiveStarModeFlow: StateFlow<Boolean> = _fiveStarMode.asStateFlow()
@@ -47,13 +53,14 @@ object TrackRatingsStore {
             _fiveStarMode.value = prefs.getBoolean(KEY_FIVE_STAR_MODE, false)
             val file = File(app.filesDir, FILE_NAME)
             val parsed = if (file.isFile) {
-                runCatching { decodeRatings(file.readText()) }
+                runCatching { decodeRatingRecords(file.readText()) }
                     .onFailure { Timber.w(it, "TrackRatingsStore restore failed") }
-                    .getOrDefault(emptyMap())
+                    .getOrDefault(LinkedHashMap())
             } else {
-                emptyMap()
+                LinkedHashMap()
             }
-            _ratings.value = parsed
+            ratingRecords = parsed.toMutableMap()
+            _ratings.value = activeRatingsOf(ratingRecords)
             loaded = true
         }
     }
@@ -96,34 +103,65 @@ object TrackRatingsStore {
         }
     }
 
-    fun setRating(context: Context, track: Track, stars: Int) {
+    fun setRating(context: Context, track: Track, stars: Int, updatedAt: Long = System.currentTimeMillis()) {
         loadSync(context)
         val clamped = stars.coerceIn(0, 5)
         val key = ratingKey(track)
         synchronized(lock) {
-            val next = _ratings.value.toMutableMap()
-            if (clamped == 0) {
-                next.remove(key)
-                if (track.id.isNotBlank()) next.remove(track.id)
-            } else {
-                next[key] = clamped
+            ratingRecords[key] = RatingRecord(clamped, updatedAt)
+            if (clamped == 0 && track.id.isNotBlank() && track.id != key) {
+                ratingRecords.remove(track.id)
             }
-            _ratings.value = next
-            persistLocked(context.applicationContext, next)
+            _ratings.value = activeRatingsOf(ratingRecords)
+            persistLocked(context.applicationContext, ratingRecords)
         }
     }
 
-    fun putBulkRatings(context: Context, entries: Map<String, Int>) {
+    fun putBulkRatings(context: Context, entries: Map<String, Int>, updatedAt: Long = System.currentTimeMillis()) {
         if (entries.isEmpty()) return
         loadSync(context)
         synchronized(lock) {
-            val next = _ratings.value.toMutableMap()
             entries.forEach { (k, v) ->
                 val clamped = v.coerceIn(1, 5)
-                if (k.isNotBlank()) next[k] = clamped
+                if (k.isNotBlank()) {
+                    ratingRecords[k] = RatingRecord(clamped, updatedAt)
+                }
             }
-            _ratings.value = next
-            persistLocked(context.applicationContext, next)
+            _ratings.value = activeRatingsOf(ratingRecords)
+            persistLocked(context.applicationContext, ratingRecords)
+        }
+    }
+
+    fun snapshotWithTimestamps(context: Context): Map<String, RatingRecord> {
+        loadSync(context)
+        synchronized(lock) {
+            return LinkedHashMap(ratingRecords)
+        }
+    }
+
+    fun mergeRemoteRatings(context: Context, remoteEntries: Map<String, RatingRecord>): Int {
+        if (remoteEntries.isEmpty()) return 0
+        loadSync(context)
+        synchronized(lock) {
+            var changed = 0
+            remoteEntries.forEach { (key, remote) ->
+                if (key.isBlank()) return@forEach
+                val local = ratingRecords[key]
+                val localTs = local?.updatedAt ?: -1L
+                val remoteStars = remote.stars.coerceIn(0, 5)
+                val shouldApply = remote.updatedAt > localTs ||
+                    (remote.updatedAt == localTs && local == null) ||
+                    (remote.updatedAt == localTs && localTs <= 0L && remoteStars != local?.stars)
+                if (shouldApply) {
+                    ratingRecords[key] = RatingRecord(remoteStars, remote.updatedAt)
+                    changed++
+                }
+            }
+            if (changed > 0) {
+                _ratings.value = activeRatingsOf(ratingRecords)
+                persistLocked(context.applicationContext, ratingRecords)
+            }
+            return changed
         }
     }
 
@@ -531,10 +569,25 @@ object TrackRatingsStore {
     private fun normalizeStem(raw: String): String =
         raw.trim().lowercase(Locale.ROOT).replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
 
-    private fun persistLocked(app: Context, map: Map<String, Int>) {
+    private fun activeRatingsOf(records: Map<String, RatingRecord>): Map<String, Int> {
+        val out = LinkedHashMap<String, Int>(records.size)
+        records.forEach { (k, rec) ->
+            if (rec.stars in 1..5) out[k] = rec.stars
+        }
+        return out
+    }
+
+    private fun persistLocked(app: Context, records: Map<String, RatingRecord>) {
         runCatching {
             val obj = JSONObject()
-            map.forEach { (k, v) -> obj.put(k, v) }
+            records.forEach { (k, rec) ->
+                obj.put(
+                    k,
+                    JSONObject()
+                        .put("stars", rec.stars.coerceIn(0, 5))
+                        .put("updatedAt", rec.updatedAt)
+                )
+            }
             val target = File(app.filesDir, FILE_NAME)
             val tmp = File(app.filesDir, "$FILE_NAME.tmp")
             tmp.writeText(obj.toString())
@@ -545,14 +598,23 @@ object TrackRatingsStore {
         }.onFailure { Timber.w(it, "TrackRatingsStore persist failed") }
     }
 
-    private fun decodeRatings(raw: String): Map<String, Int> {
+    private fun decodeRatingRecords(raw: String): LinkedHashMap<String, RatingRecord> {
         val obj = JSONObject(raw)
-        val out = LinkedHashMap<String, Int>(obj.length())
+        val out = LinkedHashMap<String, RatingRecord>(obj.length())
         val keys = obj.keys()
         while (keys.hasNext()) {
             val k = keys.next()
-            val v = obj.optInt(k, 0)
-            if (v in 1..5) out[k] = v
+            val nested = obj.optJSONObject(k)
+            if (nested != null) {
+                val stars = nested.optInt("stars", 0).coerceIn(0, 5)
+                val updatedAt = nested.optLong("updatedAt", 0L).coerceAtLeast(0L)
+                if (stars in 1..5 || updatedAt > 0L) {
+                    out[k] = RatingRecord(stars, updatedAt)
+                }
+            } else {
+                val v = obj.optInt(k, 0)
+                if (v in 1..5) out[k] = RatingRecord(v, 0L)
+            }
         }
         return out
     }

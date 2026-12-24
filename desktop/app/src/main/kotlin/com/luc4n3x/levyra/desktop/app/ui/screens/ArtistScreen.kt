@@ -85,7 +85,8 @@ internal fun ArtistScreen(
     onToggleFollow: (CollectionRef) -> Unit,
     onTogglePin: (CollectionRef) -> Unit,
     onToggleExclude: (CollectionRef) -> Unit,
-    onOpen: (CollectionRef) -> Unit
+    onOpen: (CollectionRef) -> Unit,
+    ownedLibraryTracks: List<Track> = emptyList()
 ) {
     val desktop = LocalStrings.current
     val strings = remember(desktop.languageCode) { LevyraStrings.forCode(desktop.languageCode) }
@@ -103,8 +104,16 @@ internal fun ArtistScreen(
         return
     }
 
-    val favorites = remember(artist.name, library.favorites) {
-        library.favorites.filter { track -> artistCreditMatches(track.artist, artist.name) }
+    val favorites = remember(artist.name, library.favorites, library.playlists, ownedLibraryTracks) {
+        sequenceOf(
+            ownedLibraryTracks.asSequence(),
+            library.favorites.asSequence(),
+            library.playlists.asSequence().flatMap { it.tracks.asSequence() }
+        )
+            .flatten()
+            .filter { track -> artistCreditMatches(track.artist, artist.name) }
+            .distinctBy { "${it.artist.trim().lowercase()}|${it.title.trim().lowercase()}" }
+            .toList()
     }
     var showFavorites by remember(ref.id) { mutableStateOf(false) }
     val playAll = { actions.onPlay(artist.tracks, 0) }
@@ -139,8 +148,23 @@ internal fun ArtistScreen(
         }
         artistLatestRelease(latest, copy.latestRelease, onOpen)
         if (favorites.isNotEmpty()) {
-            item(key = "artist-favorites-title") { ArtistSectionTitle(strings.favorites) }
-            itemsIndexed(if (showFavorites) favorites else favorites.take(4), key = { _, track -> "liked-${track.id}" }) { index, _ ->
+            item(key = "artist-favorites-title") {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "${strings.favorites} / In Your Library (${favorites.size})",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = { actions.onPlay(favorites, 0) }) { Text(strings.play) }
+                        TextButton(onClick = { onShuffle(favorites) }) { Text(strings.shuffle) }
+                    }
+                }
+            }
+            itemsIndexed(if (showFavorites) favorites else favorites.take(6), key = { _, track -> "liked-${track.id}" }) { index, _ ->
                 ArtistTrackRow(favorites, index, actions, Modifier.padding(horizontal = 16.dp))
             }
             if (favorites.size > 4) {

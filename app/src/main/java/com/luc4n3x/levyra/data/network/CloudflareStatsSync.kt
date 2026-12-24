@@ -166,7 +166,7 @@ object CloudflareStatsSync {
         val playlistsList = db.playlistDao().allPlaylists()
         val followedList = db.followedArtistsDao().all()
         val excludedList = db.excludedArtistsDao().all()
-        val ratingsMap = TrackRatingsStore.ratingsFlow.value
+        val ratingRecords = TrackRatingsStore.snapshotWithTimestamps(context)
 
         val playCounts = JSONObject()
         val history = JSONArray()
@@ -203,8 +203,13 @@ object CloudflareStatsSync {
         }
 
         val ratings = JSONObject()
-        ratingsMap.forEach { (key, stars) ->
-            ratings.put(key, JSONObject().put("stars", stars.coerceIn(0, 5)).put("updatedAt", now))
+        ratingRecords.forEach { (key, rec) ->
+            ratings.put(
+                key,
+                JSONObject()
+                    .put("stars", rec.stars.coerceIn(0, 5))
+                    .put("updatedAt", rec.updatedAt)
+            )
         }
 
         val favorites = JSONObject()
@@ -348,18 +353,19 @@ object CloudflareStatsSync {
             }
         }
 
-        val mergedRatings = mutableMapOf<String, Int>()
+        val remoteRatingEntries = LinkedHashMap<String, TrackRatingsStore.RatingRecord>()
         remote.optJSONObject("ratings")?.let { remoteRatings ->
             val keys = remoteRatings.keys()
             while (keys.hasNext()) {
                 val key = keys.next()
                 val obj = remoteRatings.optJSONObject(key) ?: continue
                 val stars = obj.optInt("stars", 0).coerceIn(0, 5)
-                if (stars in 1..5) mergedRatings[key] = stars
+                val updatedAt = obj.optLong("updatedAt", 0L).coerceAtLeast(0L)
+                remoteRatingEntries[key] = TrackRatingsStore.RatingRecord(stars, updatedAt)
             }
         }
-        if (mergedRatings.isNotEmpty()) {
-            TrackRatingsStore.putBulkRatings(context, mergedRatings)
+        if (remoteRatingEntries.isNotEmpty()) {
+            TrackRatingsStore.mergeRemoteRatings(context, remoteRatingEntries)
         }
 
         var favSynced = 0
@@ -498,37 +504,51 @@ object CloudflareStatsSync {
 
         remote.optJSONObject("followedArtists")?.let { followed ->
             val rows = mutableListOf<com.luc4n3x.levyra.data.local.FollowedArtistEntity>()
+            val removedKeys = mutableListOf<String>()
             val keys = followed.keys()
             while (keys.hasNext()) {
                 val k = keys.next()
                 val obj = followed.optJSONObject(k) ?: continue
-                rows += com.luc4n3x.levyra.data.local.FollowedArtistEntity(
-                    artistKey = obj.optString("artistKey").ifBlank { k },
-                    browseId = obj.optString("browseId"),
-                    name = obj.optString("name").ifBlank { k },
-                    thumbnailUrl = obj.optString("thumbnailUrl"),
-                    followedAt = obj.optLong("followedAt", System.currentTimeMillis())
-                )
+                val artistKey = obj.optString("artistKey").ifBlank { k }
+                if (obj.has("active") && !obj.optBoolean("active", true)) {
+                    removedKeys += artistKey
+                } else {
+                    rows += com.luc4n3x.levyra.data.local.FollowedArtistEntity(
+                        artistKey = artistKey,
+                        browseId = obj.optString("browseId"),
+                        name = obj.optString("name").ifBlank { k },
+                        thumbnailUrl = obj.optString("thumbnailUrl"),
+                        followedAt = obj.optLong("followedAt", System.currentTimeMillis())
+                    )
+                }
             }
             if (rows.isNotEmpty()) db.followedArtistsDao().upsertAll(rows)
+            removedKeys.forEach { runCatching { db.followedArtistsDao().delete(it) } }
         }
 
         remote.optJSONObject("excludedArtists")?.let { excluded ->
             val rows = mutableListOf<com.luc4n3x.levyra.data.local.ExcludedArtistEntity>()
+            val removedKeys = mutableListOf<String>()
             val keys = excluded.keys()
             while (keys.hasNext()) {
                 val k = keys.next()
                 val obj = excluded.optJSONObject(k) ?: continue
-                rows += com.luc4n3x.levyra.data.local.ExcludedArtistEntity(
-                    artistKey = obj.optString("artistKey").ifBlank { k },
-                    browseId = obj.optString("browseId"),
-                    name = obj.optString("name").ifBlank { k },
-                    excludedAt = obj.optLong("excludedAt", System.currentTimeMillis())
-                )
+                val artistKey = obj.optString("artistKey").ifBlank { k }
+                if (obj.has("active") && !obj.optBoolean("active", true)) {
+                    removedKeys += artistKey
+                } else {
+                    rows += com.luc4n3x.levyra.data.local.ExcludedArtistEntity(
+                        artistKey = artistKey,
+                        browseId = obj.optString("browseId"),
+                        name = obj.optString("name").ifBlank { k },
+                        excludedAt = obj.optLong("excludedAt", System.currentTimeMillis())
+                    )
+                }
             }
             if (rows.isNotEmpty()) db.excludedArtistsDao().upsertAll(rows)
+            removedKeys.forEach { runCatching { db.excludedArtistsDao().delete(it) } }
         }
 
-        return "Synced $playCountUpdates plays, $eventsSynced events, ${mergedRatings.size} ratings, $playlistsSynced playlists"
+        return "Synced $playCountUpdates plays, $eventsSynced events, ${remoteRatingEntries.size} ratings, $playlistsSynced playlists"
     }
 }

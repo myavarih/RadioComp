@@ -1280,6 +1280,63 @@ class PlaybackController(
         saveSessionNow()
     }
 
+    fun startRadioFrom(seed: Track) {
+        if (seed.live) return
+        playerScope.launch {
+            val remoteTracks = try {
+                val direct = catalog.radio(seed)
+                if (direct.isNotEmpty()) {
+                    direct
+                } else {
+                    val located = catalog.findPlayable(seed)
+                    if (located != null) catalog.radio(located) else emptyList()
+                }
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (_: Exception) {
+                emptyList()
+            }
+            val radioTracks = if (remoteTracks.isNotEmpty()) {
+                remoteTracks
+            } else {
+                buildLocalRadioFallback(seed)
+            }
+            if (radioTracks.isEmpty()) {
+                messageFlow.tryEmit("No radio tracks found for ${seed.title}")
+                return@launch
+            }
+            val combined = buildList {
+                add(seed)
+                radioTracks.filterNot { it.id == seed.id }.distinctBy { it.id }.forEach { add(it) }
+            }
+            playTracks(combined, 0)
+            messageFlow.tryEmit("Radio started from ${seed.title}")
+        }
+    }
+
+    private fun buildLocalRadioFallback(seed: Track): List<Track> {
+        val data = libraryStore.current
+        val seedArtist = seed.artist.trim().lowercase()
+        val pool = (data.favorites + data.history.map { it.track } + data.playlists.flatMap { it.tracks })
+            .filter { it.id != seed.id && it.title.isNotBlank() }
+            .distinctBy { it.id }
+        return pool.sortedByDescending { candidate ->
+            var score = 0
+            val artist = candidate.artist.trim().lowercase()
+            if (seedArtist.isNotBlank() && artist == seedArtist) score += 45
+            else if (seedArtist.isNotBlank() && (artist.contains(seedArtist) || seedArtist.contains(artist))) score += 25
+            val key = LibraryStore.ratingKey(candidate)
+            score += when (data.ratings[key] ?: 0) {
+                5 -> 35
+                4 -> 18
+                2 -> -15
+                1 -> -25
+                else -> 0
+            }
+            score
+        }.take(25)
+    }
+
     private fun extendWithRadio() {
         val seed = internalState.value.queue.items.lastOrNull() ?: return
         playerScope.launch {

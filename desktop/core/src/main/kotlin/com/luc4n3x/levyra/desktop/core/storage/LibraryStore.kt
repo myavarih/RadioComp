@@ -56,6 +56,8 @@ class LibraryStore(
 
     fun applyMergedLibrary(updated: LibraryData) = mutate { updated }
 
+    fun applyMergedLibraryTransform(transform: (LibraryData) -> LibraryData) = mutate(transform)
+
     fun toggleFollowArtist(artist: CollectionRef) = mutate { data ->
         data.copy(followedArtists = data.followedArtists.toggleArtist(artist))
     }

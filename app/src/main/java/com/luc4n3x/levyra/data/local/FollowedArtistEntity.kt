@@ -27,6 +27,9 @@ interface FollowedArtistsDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(rows: List<FollowedArtistEntity>)
 
+    @Query("DELETE FROM followed_artists WHERE artistKey = :artistKey")
+    suspend fun delete(artistKey: String)
+
     @Query("DELETE FROM followed_artists")
     suspend fun clear()
 }

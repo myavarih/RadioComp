@@ -216,6 +216,9 @@ fun LevyraRoot(model: LevyraAppModel, onExit: () -> Unit) {
             },
             onAddToPlaylist = { track ->
                 pendingPlaylistTrack = track.asLibraryEntry()
+            },
+            onStartRadio = { track ->
+                model.playbackController.startRadioFrom(model.downloadController.completedTrack(track) ?: track)
             }
         )
     }
@@ -507,7 +510,9 @@ fun LevyraRoot(model: LevyraAppModel, onExit: () -> Unit) {
                                                                 onToggleFollow = model::toggleFollowArtist,
                                                                 onTogglePin = model::togglePinnedArtist,
                                                                 onToggleExclude = model::toggleExcludedArtist,
-                                                                onOpen = model::openCollection
+                                                                onOpen = model::openCollection,
+                                                                ownedLibraryTracks = (localMusic.index.tracks.map { it.toTrack() } +
+                                                                    model.downloadController.downloads.value.records.filter { it.isPlayable }.map { it.playableTrack() })
                                                             )
                                                         } else {
                                                             CollectionScreen(
@@ -725,7 +730,11 @@ fun LevyraRoot(model: LevyraAppModel, onExit: () -> Unit) {
                                     }
                                 }
 
-                                if (queueVisible) {
+                                androidx.compose.animation.AnimatedVisibility(
+                                    visible = queueVisible,
+                                    enter = androidx.compose.animation.slideInHorizontally { it } + androidx.compose.animation.fadeIn(),
+                                    exit = androidx.compose.animation.slideOutHorizontally { it } + androidx.compose.animation.fadeOut()
+                                ) {
                                     QueuePanel(
                                         queue = playback.queue,
                                         onJumpTo = model.playbackController::jumpTo,
@@ -880,6 +889,57 @@ private suspend fun openLink(url: String) = withContext(Dispatchers.IO) {
 @Composable
 private fun RadioHost(model: LevyraAppModel, contentCountry: String, currentTrackId: String?) {
     val radio by model.radioController.radio.collectAsState()
+    var showGuessGame by remember { mutableStateOf(false) }
+    var showLyricsGame by remember { mutableStateOf(false) }
+    var showUnisonDialog by remember { mutableStateOf(false) }
+    val localMusic by model.localMusicController.state.collectAsState()
+    val library by model.libraryStore.library.collectAsState()
+    val gamePool = remember(localMusic.index.tracks, library.favorites) {
+        (localMusic.index.tracks.map { it.toTrack() } + library.favorites)
+            .distinctBy { "${it.artist.trim().lowercase()}|${it.title.trim().lowercase()}" }
+    }
+    if (showGuessGame) {
+        com.luc4n3x.levyra.desktop.app.ui.screens.GuessTheSongDialog(
+            libraryTracks = gamePool,
+            onPlaySnippet = { track, startMs ->
+                model.playbackController.playTracks(listOf(track), 0)
+                if (startMs > 0L) model.playbackController.seekTo(startMs)
+            },
+            onStopSnippet = { model.playbackController.pauseLocalPlayback() },
+            onPlayFull = { track -> model.playbackController.playTracks(listOf(track), 0) },
+            onDismiss = { showGuessGame = false }
+        )
+    }
+    if (showLyricsGame) {
+        com.luc4n3x.levyra.desktop.app.ui.screens.GuessTheLyricsDialog(
+            libraryTracks = gamePool,
+            fetchLyricsLines = model.lyricsController::fetchLines,
+            onPlayFull = { track -> model.playbackController.playTracks(listOf(track), 0) },
+            onDismiss = { showLyricsGame = false }
+        )
+    }
+    if (showUnisonDialog) {
+        androidx.compose.ui.window.Dialog(onDismissRequest = { showUnisonDialog = false }) {
+            Surface(
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                tonalElevation = 6.dp,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Unison · Listen Together", style = MaterialTheme.typography.titleLarge)
+                        TextButton(onClick = { showUnisonDialog = false }) { Text("Close") }
+                    }
+                    com.luc4n3x.levyra.desktop.app.ui.screens.UnisonSettingsSection(client = model.unisonClient)
+                }
+            }
+        }
+    }
     RadioScreen(
         state = radio,
         contentCountry = contentCountry,
@@ -890,7 +950,22 @@ private fun RadioHost(model: LevyraAppModel, contentCountry: String, currentTrac
         onToggleFavorite = model.radioController::toggleFavorite,
         onFavoriteSort = model.radioController::setFavoriteSort,
         onFavoriteOrder = model.radioController::setFavoriteOrder,
-        onPlay = { tracks, index -> model.playbackController.playTracks(tracks, index) }
+        onPlay = { tracks, index -> model.playbackController.playTracks(tracks, index) },
+        onOpenGuessGame = { showGuessGame = true },
+        onOpenLyricsGame = { showLyricsGame = true },
+        onOpenUnison = { showUnisonDialog = true },
+        onStartMoodJourney = {
+            if (gamePool.isEmpty()) {
+                model.notify("Add songs to your library to start a Mood Journey")
+            } else {
+                val journey = gamePool.sortedByDescending { track ->
+                    com.luc4n3x.levyra.desktop.core.taste.DesktopTasteEngine.ratingBonusFor(library, track) +
+                        (track.id.hashCode() and 15)
+                }.take(24)
+                model.playbackController.playTracks(journey, 0)
+                model.notify("Mood Journey started (${journey.size} tracks)")
+            }
+        }
     )
 }
 
@@ -968,7 +1043,26 @@ private fun LibraryHost(
         },
         onCancelDownload = model.downloadController::cancel,
         onRetryDownload = model.downloadController::retry,
-        onDeleteDownload = model.downloadController::delete
+        onDeleteDownload = model.downloadController::delete,
+        onExportLibraryForAi = {
+            scope.launch {
+                val target = choosePlaylistFile(save = true, suggestedName = "radiocomp_library_for_ai.txt")
+                if (target.isBlank()) return@launch
+                val localTracks = model.localMusicController.state.value.index.tracks.map { it.toTrack() }
+                val allTracks = (localTracks + library.favorites + library.playlists.flatMap { it.tracks })
+                    .distinctBy { "${it.artist.trim().lowercase()}|${it.title.trim().lowercase()}" }
+                val playCounts = library.history.groupBy { it.track.id }.mapValues { (_, list) -> list.sumOf { it.playCount } }
+                val content = com.luc4n3x.levyra.desktop.core.localmusic.M3uPlaylist.exportLibraryForAi(
+                    tracks = allTracks,
+                    ratings = library.ratings,
+                    playCounts = playCounts
+                )
+                val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching { java.nio.file.Files.writeString(java.nio.file.Path.of(target), content) }.isSuccess
+                }
+                model.notify(if (ok) "Exported ${allTracks.size} tracks for AI/Claude" else "Could not export library")
+            }
+        }
     )
 }
 

@@ -641,7 +641,7 @@ class LevyraViewModel(application: Application) : AndroidViewModel(application) 
                 val favorites = current.favorites.map { MoodJourneyLibraryTrack(it, 1f) }
                 val localSongs = current.localLibrary.catalog.songs
                     .filter { it.title.isNotBlank() && it.artist.isNotBlank() }
-                    .take(400)
+                    .take(2000)
                     .map { MoodJourneyLibraryTrack(it, 0.85f) }
                 val recent = current.recentListens.map { MoodJourneyLibraryTrack(it, 0.6f) }
                 val playlists = current.playlists.asSequence().flatMap { it.tracks.asSequence() }
@@ -2215,6 +2215,18 @@ class LevyraViewModel(application: Application) : AndroidViewModel(application) 
     fun cancelMusicRecognition() = musicRecognition.cancel()
 
     fun openJam() = jamSession.openJam()
+
+    suspend fun fetchLyricsLinesForGame(track: Track): List<String> = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        lyricsRepository.fetch(
+            title = track.title,
+            artist = track.artist,
+            durationSec = track.durationMs / 1000L,
+            album = track.album,
+            videoId = track.id,
+            languageCode = _state.value.languageCode,
+            translate = false
+        )?.lines?.map { it.text }.orEmpty()
+    }
 
     fun closeJam() = jamSession.closeJam()
 
@@ -6869,7 +6881,8 @@ class LevyraViewModel(application: Application) : AndroidViewModel(application) 
         PlaybackStartTimeline.shared.begin(track.id, if (startPaused) "restore" else "play")
         playJob?.cancel()
         cancelBackgroundWarmups(cancelList = true)
-        val localPlayback = isLocalPlaybackTrack(track)
+        val localPlayback = isLocalPlaybackTrack(track) ||
+            (track.id.isNotBlank() && _state.value.downloads.any { it.trackId == track.id })
         if (!localPlayback) resolver.warmNetwork()
         _state.update {
             it.copy(
@@ -7083,12 +7096,37 @@ class LevyraViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private suspend fun localDownloadedTrack(track: Track): Track? {
-        if (track.id.isBlank() || _state.value.isVideoMode) return null
-        val entity = withContext(Dispatchers.IO) {
-            runCatching { downloadedTracksDao.byTrackId(track.id) }.getOrNull()
+        if (_state.value.isVideoMode) return null
+        val matchedUriAndDuration = withContext(Dispatchers.IO) {
+            val byId = if (track.id.isNotBlank()) {
+                runCatching { downloadedTracksDao.byTrackId(track.id) }.getOrNull()
+            } else {
+                null
+            }
+            if (byId != null && byId.uri.isNotBlank()) {
+                byId.uri to byId.durationMs
+            } else {
+                val targetTitle = track.title.trim().lowercase()
+                val targetArtist = track.artist.trim().lowercase()
+                if (targetTitle.isBlank()) {
+                    null
+                } else {
+                    val candidate = _state.value.downloads.firstOrNull { dl ->
+                        dl.uri.isNotBlank() &&
+                            dl.title.trim().lowercase() == targetTitle &&
+                            (targetArtist.isBlank() ||
+                                dl.artist.trim().lowercase() == targetArtist ||
+                                dl.artist.trim().lowercase().contains(targetArtist) ||
+                                targetArtist.contains(dl.artist.trim().lowercase())) &&
+                            (track.durationMs <= 0L || dl.durationMs <= 0L ||
+                                kotlin.math.abs(track.durationMs - dl.durationMs) <= 15_000L)
+                    }
+                    candidate?.let { it.uri to it.durationMs }
+                }
+            }
         } ?: return null
-        if (entity.uri.isBlank()) return null
-        val uri = android.net.Uri.parse(entity.uri)
+        val (uriString, downloadedDurationMs) = matchedUriAndDuration
+        val uri = android.net.Uri.parse(uriString)
         val readable = withContext(Dispatchers.IO) {
             runCatching {
                 when (uri.scheme?.lowercase()) {
@@ -7100,9 +7138,9 @@ class LevyraViewModel(application: Application) : AndroidViewModel(application) 
         }
         if (!readable) return null
         return track.copy(
-            streamUrl = entity.uri,
+            streamUrl = uriString,
             videoStreamUrl = "",
-            durationMs = if (track.durationMs > 0L) track.durationMs else entity.durationMs,
+            durationMs = if (track.durationMs > 0L) track.durationMs else downloadedDurationMs,
             source = "Offline"
         )
     }

@@ -147,11 +147,15 @@ internal class LocalMediaStoreScanner(private val context: Context) {
 
     @Suppress("DEPRECATION")
     private fun selection(): Pair<String, Array<String>> = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-        "(${MediaStore.Audio.Media.IS_MUSIC} != 0 OR ${MediaStore.Audio.Media.RELATIVE_PATH} LIKE ?) AND " +
+        "(${MediaStore.Audio.Media.IS_MUSIC} != 0 OR " +
+            "(${MediaStore.Audio.Media.IS_RINGTONE} = 0 AND ${MediaStore.Audio.Media.IS_ALARM} = 0 AND ${MediaStore.Audio.Media.IS_NOTIFICATION} = 0) OR " +
+            "${MediaStore.Audio.Media.RELATIVE_PATH} LIKE ?) AND " +
             "${MediaStore.Audio.Media.SIZE} > 0 AND ${MediaStore.Audio.Media.IS_PENDING} = 0" to
             arrayOf("$LEVYRA_DOWNLOAD_RELATIVE_PATH%")
     } else {
-        "(${MediaStore.Audio.Media.IS_MUSIC} != 0 OR ${MediaStore.Audio.Media.DATA} LIKE ?) AND " +
+        "(${MediaStore.Audio.Media.IS_MUSIC} != 0 OR " +
+            "(${MediaStore.Audio.Media.IS_RINGTONE} = 0 AND ${MediaStore.Audio.Media.IS_ALARM} = 0 AND ${MediaStore.Audio.Media.IS_NOTIFICATION} = 0) OR " +
+            "${MediaStore.Audio.Media.DATA} LIKE ?) AND " +
             "${MediaStore.Audio.Media.SIZE} > 0" to
             arrayOf("%/$LEVYRA_DOWNLOAD_RELATIVE_PATH%")
     }

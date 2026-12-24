@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
@@ -19,7 +20,10 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.FormatQuote
 import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Radio
 import androidx.compose.material.icons.outlined.Search
@@ -143,24 +147,99 @@ internal fun RadioTabScreen(viewModel: LevyraViewModel, state: LevyraUiState, ba
     val togglePlay: (RadioStation) -> Unit = { station ->
         if (state.isPlaying && state.liveRadioStation?.uuid == station.uuid) viewModel.togglePlay() else viewModel.playLiveRadio(station)
     }
-    when {
-        com.luc4n3x.levyra.ui.theme.LevyraActivePalette.id == com.luc4n3x.levyra.ui.theme.PrismPaletteId ->
-            PrismRadioScreen(state.languageCode, currentStationId, state.isPlaying, copy.tab, togglePlay, onSearch)
-        com.luc4n3x.levyra.ui.theme.LevyraIsIvory -> IvoryRadioScreen(state.languageCode, currentStationId, state.isPlaying, copy.tab, togglePlay, onSearch)
-        LevyraIsTorque -> TorqueRadioScreen(state.languageCode, currentStationId, state.isPlaying, copy.tab, togglePlay, onSearch)
-        LevyraIsAtelier -> AtelierRadioScreen(state.languageCode, currentStationId, state.isPlaying, copy.tab, togglePlay, onSearch)
-        com.luc4n3x.levyra.ui.theme.LevyraIsDefaultSkin -> DefaultRadioScreen(state.languageCode, currentStationId, state.isPlaying, copy.tab, togglePlay)
-        else -> Box(Modifier.fillMaxSize()) {
-            LiveRadioScreen(
-                languageCode = state.languageCode,
-                currentStationId = currentStationId,
-                isPlaying = state.isPlaying,
-                backEnabled = false,
-                onBack = {},
-                onPlay = viewModel::playLiveRadio,
-                tabTitle = copy.tab,
-                onSearch = onSearch
-            )
+    var showGuessGame by remember { mutableStateOf(false) }
+    var showLyricsGame by remember { mutableStateOf(false) }
+
+    if (showGuessGame) {
+        com.luc4n3x.levyra.ui.game.GuessTheSongOverlay(
+            libraryTracks = state.localLibrary.catalog.songs,
+            onPauseMainPlayer = { if (state.isPlaying) viewModel.togglePlay() },
+            onPlayFullTrack = { track -> viewModel.playFrom(listOf(track), track) },
+            onClose = { showGuessGame = false }
+        )
+        return
+    }
+
+    if (showLyricsGame) {
+        val lyricsPool = remember(state.localLibrary.catalog.songs, state.favorites) {
+            state.localLibrary.catalog.songs + state.favorites
+        }
+        com.luc4n3x.levyra.ui.game.GuessTheLyricsOverlay(
+            libraryTracks = lyricsPool,
+            fetchLyricsLines = viewModel::fetchLyricsLinesForGame,
+            onPlayFullTrack = { track -> viewModel.playFrom(listOf(track), track) },
+            onClose = { showLyricsGame = false }
+        )
+        return
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            androidx.compose.material3.FilledTonalButton(
+                onClick = { showGuessGame = true },
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(Icons.Rounded.MusicNote, contentDescription = null, modifier = Modifier.size(15.dp))
+                androidx.compose.foundation.layout.Spacer(Modifier.width(4.dp))
+                Text("Song", maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            }
+            androidx.compose.material3.FilledTonalButton(
+                onClick = { showLyricsGame = true },
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(Icons.Rounded.FormatQuote, contentDescription = null, modifier = Modifier.size(15.dp))
+                androidx.compose.foundation.layout.Spacer(Modifier.width(4.dp))
+                Text("Lyrics", maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            }
+            androidx.compose.material3.FilledTonalButton(
+                onClick = { viewModel.openJam() },
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(Icons.Rounded.Groups, contentDescription = null, modifier = Modifier.size(15.dp))
+                androidx.compose.foundation.layout.Spacer(Modifier.width(4.dp))
+                Text("Unison", maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            }
+            androidx.compose.material3.FilledTonalButton(
+                onClick = { viewModel.moodJourney.open() },
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(15.dp))
+                androidx.compose.foundation.layout.Spacer(Modifier.width(4.dp))
+                Text("Mood", maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            }
+        }
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            when {
+                com.luc4n3x.levyra.ui.theme.LevyraActivePalette.id == com.luc4n3x.levyra.ui.theme.PrismPaletteId ->
+                    PrismRadioScreen(state.languageCode, currentStationId, state.isPlaying, copy.tab, togglePlay, onSearch)
+                com.luc4n3x.levyra.ui.theme.LevyraIsIvory -> IvoryRadioScreen(state.languageCode, currentStationId, state.isPlaying, copy.tab, togglePlay, onSearch)
+                LevyraIsTorque -> TorqueRadioScreen(state.languageCode, currentStationId, state.isPlaying, copy.tab, togglePlay, onSearch)
+                LevyraIsAtelier -> AtelierRadioScreen(state.languageCode, currentStationId, state.isPlaying, copy.tab, togglePlay, onSearch)
+                com.luc4n3x.levyra.ui.theme.LevyraIsDefaultSkin -> DefaultRadioScreen(state.languageCode, currentStationId, state.isPlaying, copy.tab, togglePlay)
+                else -> Box(Modifier.fillMaxSize()) {
+                    LiveRadioScreen(
+                        languageCode = state.languageCode,
+                        currentStationId = currentStationId,
+                        isPlaying = state.isPlaying,
+                        backEnabled = false,
+                        onBack = {},
+                        onPlay = viewModel::playLiveRadio,
+                        tabTitle = copy.tab,
+                        onSearch = onSearch
+                    )
+                }
+            }
         }
     }
 }

@@ -70,6 +70,62 @@ import com.luc4n3x.levyra.domain.batchDownloadKey
 import com.luc4n3x.levyra.ui.i18n.downloadProgressCopy
 import com.luc4n3x.levyra.ui.theme.LevyraCyan
 
+internal fun ownedTracksByArtist(
+    localSongs: List<Track>,
+    downloads: List<com.luc4n3x.levyra.domain.DownloadedTrack>,
+    favorites: List<Track>,
+    playlists: List<com.luc4n3x.levyra.domain.Playlist>,
+    profile: ArtistProfile
+): List<Track> {
+    val liked = com.luc4n3x.levyra.domain.likedTracksByArtist(favorites, profile)
+    val target = profile.name.trim().lowercase()
+    if (target.isBlank()) return liked
+    fun matches(artistText: String): Boolean {
+        val raw = artistText.trim().lowercase()
+        if (raw.isBlank()) return false
+        if (raw == target) return true
+        return com.luc4n3x.levyra.ui.components.splitTrackArtists(artistText).any {
+            it.trim().lowercase() == target
+        }
+    }
+    val downloadedTracks = downloads.mapNotNull { dl ->
+        if (!matches(dl.artist)) null
+        else Track(
+            id = dl.trackId.ifBlank { "download:${dl.id}" },
+            title = dl.title,
+            artist = dl.artist,
+            album = dl.album,
+            durationMs = dl.durationMs,
+            streamUrl = dl.uri,
+            videoUrl = "",
+            thumbnailUrl = dl.artworkUrl,
+            largeThumbnailUrl = dl.artworkUrl,
+            source = "Offline",
+            moodTags = emptySet(),
+            energy = 0,
+            vocal = 0,
+            replayScore = 0,
+            cacheScore = 0,
+            accentStart = 0,
+            accentEnd = 0
+        )
+    }
+    val localMatched = localSongs.filter { matches(it.artist) }
+    val playlistMatched = playlists.asSequence()
+        .flatMap { it.tracks.asSequence() }
+        .filter { matches(it.artist) }
+        .toList()
+    return sequenceOf(
+        localMatched.asSequence(),
+        downloadedTracks.asSequence(),
+        liked.asSequence(),
+        playlistMatched.asSequence()
+    )
+        .flatten()
+        .distinctBy { "${it.artist.trim().lowercase()}|${it.title.trim().lowercase()}" }
+        .toList()
+}
+
 internal fun LazyListScope.artistReleaseItems(artist: ArtistProfile, strings: LevyraStrings, onOpenRelease: (ArtistRelease, String) -> Unit) {
     if (LevyraIsSpotify) {
         item(key = "spotify-artist-releases", contentType = "spotify-artist-releases") {

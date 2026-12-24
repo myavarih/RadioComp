@@ -84,7 +84,10 @@ fun LocalMediaEntity.toLocalTrack(): Track {
         thumbnailUrl = artwork,
         largeThumbnailUrl = artwork,
         source = LOCAL_MEDIA_SOURCE,
-        moodTags = emptySet(),
+        moodTags = genre.split('/', ',', ';', '&')
+            .map { it.trim().lowercase() }
+            .filter { it.isNotEmpty() }
+            .toSet(),
         energy = 0,
         vocal = 0,
         replayScore = 0,

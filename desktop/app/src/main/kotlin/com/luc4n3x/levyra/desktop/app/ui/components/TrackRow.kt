@@ -1,5 +1,8 @@
 package com.luc4n3x.levyra.desktop.app.ui.components
 
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
@@ -60,6 +63,8 @@ fun TrackRow(
     onToggleFavorite: () -> Unit,
     onAddToPlaylist: () -> Unit,
     modifier: Modifier = Modifier,
+    onStartRadio: (() -> Unit)? = null,
+    onDelete: (() -> Unit)? = null,
     extraAction: TrackRowAction? = null,
     position: Int? = null,
     subtitle: String = track.displaySubtitle,
@@ -80,11 +85,14 @@ fun TrackRow(
     val focused by interactionSource.collectIsFocusedAsState()
     var menuExpanded by remember(track.id) { mutableStateOf(false) }
 
-    val targetBackground = when {
-        isCurrent -> accent.copy(alpha = LevyraMotion.SELECTED_ALPHA)
-        hovered || focused -> MaterialTheme.colorScheme.surfaceContainerHigh
-        else -> Color.Transparent
-    }
+    val targetBackground by androidx.compose.animation.animateColorAsState(
+        targetValue = when {
+            isCurrent -> accent.copy(alpha = LevyraMotion.SELECTED_ALPHA)
+            hovered || focused -> MaterialTheme.colorScheme.surfaceContainerHigh
+            else -> Color.Transparent
+        },
+        animationSpec = androidx.compose.animation.core.tween(120)
+    )
     val shape = RoundedCornerShape(9.dp)
 
     Row(
@@ -93,6 +101,16 @@ fun TrackRow(
             .clip(shape)
             .background(targetBackground)
             .hoverable(interactionSource)
+            .pointerInput(track.id) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed) {
+                            menuExpanded = true
+                        }
+                    }
+                }
+            }
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -119,7 +137,25 @@ fun TrackRow(
             )
         }
 
-        Artwork(url = track.artworkUrl, modifier = Modifier.size(42.dp), cornerRadius = 7.dp, iconSize = 18.dp)
+        Box(modifier = Modifier.size(42.dp), contentAlignment = Alignment.Center) {
+            Artwork(url = track.artworkUrl, modifier = Modifier.size(42.dp), cornerRadius = 7.dp, iconSize = 18.dp)
+            if (hovered && !isCurrent) {
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(Color.Black.copy(alpha = 0.45f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = LevyraIcons.Play,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+        }
 
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -209,6 +245,24 @@ fun TrackRow(
                         onAddToPlaylist()
                     }
                 )
+                if (onStartRadio != null) {
+                    DropdownMenuItem(
+                        text = { Text("Start Radio") },
+                        onClick = {
+                            menuExpanded = false
+                            onStartRadio()
+                        }
+                    )
+                }
+                if (onDelete != null) {
+                    DropdownMenuItem(
+                        text = { Text("Delete", color = MaterialTheme.colorScheme.error) },
+                        onClick = {
+                            menuExpanded = false
+                            onDelete()
+                        }
+                    )
+                }
                 if (downloadActions != null && !track.isLocalFile) {
                     val record = downloadRecord
                     when (record?.status) {

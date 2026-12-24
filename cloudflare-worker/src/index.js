@@ -147,7 +147,7 @@ function cacheControlForHost(hostname) {
   const ttl = cacheTtlForHost(hostname);
   return IMAGE_CACHE_HOSTS.has(hostname.toLowerCase())
     ? `public, max-age=${ttl}, immutable`
-    : `public, max-age=${ttl}`;
+    : `public, max-age=${ttl}, stale-while-revalidate=86400`;
 }
 
 const STRIP_REQUEST_HEADERS = new Set([
@@ -346,10 +346,19 @@ export default {
       };
     }
     let upstream;
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 12000);
+    fetchInit.signal = controller.signal;
     try {
       upstream = await fetch(targetUrl.toString(), fetchInit);
     } catch (err) {
-      return jsonResponse({ ok: false, error: `Upstream fetch failed: ${err.message}` }, 502);
+      const isTimeout = err && err.name === "AbortError";
+      return jsonResponse(
+        { ok: false, error: isTimeout ? "Upstream request timed out" : `Upstream fetch failed: ${err.message}` },
+        isTimeout ? 504 : 502
+      );
+    } finally {
+      clearTimeout(timeoutId);
     }
 
     const responseHeaders = new Headers(upstream.headers);
@@ -562,7 +571,7 @@ function mergeSyncSnapshots(existing, incoming) {
     const prev = ratings[key];
     const incTs = Number(entry.updatedAt) || 0;
     const prevTs = prev ? Number(prev.updatedAt) || 0 : -1;
-    if (incTs >= prevTs) {
+    if (incTs > prevTs || (incTs === prevTs && !prev)) {
       ratings[key] = {
         stars: Math.max(0, Math.min(5, Number(entry.stars) || 0)),
         updatedAt: incTs,
@@ -729,15 +738,17 @@ function mergeSyncSnapshots(existing, incoming) {
   for (const [key, entry] of Object.entries(inc.followedArtists || {})) {
     if (!key || !entry || typeof entry !== "object") continue;
     const prev = followedArtists[key];
-    const incTs = Number(entry.followedAt) || 0;
-    const prevTs = prev ? Number(prev.followedAt) || 0 : -1;
-    if (incTs >= prevTs) {
+    const incTs = Number(entry.updatedAt ?? entry.followedAt) || 0;
+    const prevTs = prev ? Number(prev.updatedAt ?? prev.followedAt) || 0 : -1;
+    if (incTs > prevTs || (incTs === prevTs && !prev)) {
       followedArtists[key] = {
         artistKey: String(entry.artistKey || key),
-        browseId: String(entry.browseId || ""),
-        name: String(entry.name || key),
-        thumbnailUrl: String(entry.thumbnailUrl || ""),
-        followedAt: incTs,
+        browseId: String(entry.browseId || prev?.browseId || ""),
+        name: String(entry.name || prev?.name || key),
+        thumbnailUrl: String(entry.thumbnailUrl || prev?.thumbnailUrl || ""),
+        followedAt: Number(entry.followedAt) || incTs,
+        updatedAt: incTs,
+        active: entry.active === undefined ? true : Boolean(entry.active),
       };
     }
   }
@@ -746,14 +757,16 @@ function mergeSyncSnapshots(existing, incoming) {
   for (const [key, entry] of Object.entries(inc.excludedArtists || {})) {
     if (!key || !entry || typeof entry !== "object") continue;
     const prev = excludedArtists[key];
-    const incTs = Number(entry.excludedAt) || 0;
-    const prevTs = prev ? Number(prev.excludedAt) || 0 : -1;
-    if (incTs >= prevTs) {
+    const incTs = Number(entry.updatedAt ?? entry.excludedAt) || 0;
+    const prevTs = prev ? Number(prev.updatedAt ?? prev.excludedAt) || 0 : -1;
+    if (incTs > prevTs || (incTs === prevTs && !prev)) {
       excludedArtists[key] = {
         artistKey: String(entry.artistKey || key),
-        browseId: String(entry.browseId || ""),
-        name: String(entry.name || key),
-        excludedAt: incTs,
+        browseId: String(entry.browseId || prev?.browseId || ""),
+        name: String(entry.name || prev?.name || key),
+        excludedAt: Number(entry.excludedAt) || incTs,
+        updatedAt: incTs,
+        active: entry.active === undefined ? true : Boolean(entry.active),
       };
     }
   }

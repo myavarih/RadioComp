@@ -29,6 +29,15 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 private const val DEFAULT_UNISON_WS_BASE = "wss://levyra-mornye-proxy.myavarih.workers.dev/unison/"
+
+private fun resolvedUnisonWsBase(): String {
+    val configured = com.luc4n3x.levyra.data.network.CloudflareWorkerConfig.current().normalizedBaseUrl
+    return if (configured.startsWith("https://")) {
+        configured.replaceFirst("https://", "wss://").trimEnd('/') + "/unison/"
+    } else {
+        DEFAULT_UNISON_WS_BASE
+    }
+}
 private const val CF_JAM_CONNECT_TIMEOUT_MS = 10_000L
 private const val CF_JAM_HANDSHAKE_TIMEOUT_MS = 10_000L
 private const val CF_JAM_PING_INTERVAL_MS = 25_000L
@@ -75,7 +84,7 @@ class CloudflareJamHostTransport : JamHostTransport {
         stop()
         activeSecret = secret
         val roomId = JamSessionCode.newRemoteRoomId()
-        val wsUrl = "$DEFAULT_UNISON_WS_BASE$roomId?role=host&secret=${secret.lowercase()}"
+        val wsUrl = "${resolvedUnisonWsBase()}$roomId?role=host&secret=${secret.lowercase()}"
         val opened = CompletableDeferred<Boolean>()
 
         val request = Request.Builder().url(wsUrl).build()
@@ -289,7 +298,7 @@ class CloudflareJamGuestTransport : JamGuestTransport {
 
         val incoming = Channel<String>(Channel.UNLIMITED)
         val opened = CompletableDeferred<Boolean>()
-        val wsUrl = "$DEFAULT_UNISON_WS_BASE${code.remoteRoomId.uppercase()}?role=guest&secret=${code.secret.lowercase()}"
+        val wsUrl = "${resolvedUnisonWsBase()}${code.remoteRoomId.uppercase()}?role=guest&secret=${code.secret.lowercase()}"
         val request = Request.Builder().url(wsUrl).build()
 
         val ws = cfJamHttpClient.newWebSocket(request, object : WebSocketListener() {

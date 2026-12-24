@@ -83,6 +83,7 @@ fun LibraryScreen(
     onCancelDownload: (String) -> Unit,
     onRetryDownload: (String) -> Unit,
     onDeleteDownload: (String) -> Unit,
+    onExportLibraryForAi: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     if (com.luc4n3x.levyra.desktop.app.ui.theme.LocalIsAtelier.current) {
@@ -127,6 +128,13 @@ fun LibraryScreen(
         }
     }
 
+    val unifiedTotalSongs = remember(library, orderedDownloads) {
+        (library.favorites + library.playlists.flatMap { it.tracks } +
+            orderedDownloads.filter { it.isPlayable }.map { it.playableTrack() })
+            .distinctBy { "${it.artist.trim().lowercase()}|${it.title.trim().lowercase()}" }
+            .size
+    }
+
     ScrollableColumn(
         modifier = modifier,
         contentPadding = PaddingValues(horizontal = 32.dp, vertical = 24.dp),
@@ -136,7 +144,7 @@ fun LibraryScreen(
             LibraryHeader(
                 title = selectedTab?.label(shared) ?: strings.libraryTitle,
                 subtitle = when (selectedTab) {
-                    null -> ""
+                    null -> if (unifiedTotalSongs > 0) shared.formatTrackCount(unifiedTotalSongs) else ""
                     LibraryTab.PLAYLISTS -> "${library.playlists.size} ${shared.playlistsPlain}"
                     LibraryTab.FAVORITES -> shared.formatTrackCount(library.favorites.size)
                     LibraryTab.DOWNLOADS -> shared.formatTrackCount(completedCount)
@@ -162,7 +170,9 @@ fun LibraryScreen(
                     LibraryTab.MOST_PLAYED -> if (mostPlayed.isNotEmpty()) {
                         Button(onClick = { actions.onPlay(mostPlayed, 0) }) { Text(strings.playAll) }
                     }
-                    null -> Unit
+                    null -> if (onExportLibraryForAi != null) {
+                        OutlinedButton(onClick = onExportLibraryForAi) { Text("Export for AI") }
+                    }
                 }
             }
         }

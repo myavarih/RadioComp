@@ -111,11 +111,16 @@ fun rememberLyricsPlaybackClock(
                 clock.sync(livePositionMs(), playing = false, speed = speed, nowRealtimeMs = SystemClock.elapsedRealtime())
             }
         }
+        var lastLiveSyncMs = 0L
         while (true) {
             withFrameNanos { }
             val now = SystemClock.elapsedRealtime()
             clock.advance(now)
-            if (livePositionMs != null) clock.sync(livePositionMs(), playing = true, speed = speed, nowRealtimeMs = now)
+            if (livePositionMs != null && now - lastLiveSyncMs >= 250L) {
+                lastLiveSyncMs = now
+                clock.sync(livePositionMs(), playing = true, speed = speed, nowRealtimeMs = now)
+            }
+            delay(33L)
         }
     }
 

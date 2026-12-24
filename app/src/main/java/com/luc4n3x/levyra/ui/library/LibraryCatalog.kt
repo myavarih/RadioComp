@@ -100,7 +100,8 @@ internal data class LibraryBrowseInput(
     val mostPlayedTracks: List<Track>,
     val followedArtists: List<FollowedArtist>,
     val sort: LibrarySort,
-    val direction: LibrarySortDirection
+    val direction: LibrarySortDirection,
+    val localTracks: List<Track> = emptyList()
 )
 
 internal class LibraryBrowseSnapshot(
@@ -124,7 +125,8 @@ internal fun LibraryBrowseInput.buildSnapshot(): LibraryBrowseSnapshot {
         recentListens = recentListens,
         followedArtists = followedArtists,
         mostPlayedTracks = mostPlayedTracks,
-        favoriteTimestamps = favoriteTimestamps
+        favoriteTimestamps = favoriteTimestamps,
+        localTracks = localTracks
     )
     return LibraryBrowseSnapshot(
         input = this,
@@ -144,7 +146,8 @@ internal fun buildLibraryCatalog(
     recentListens: List<Track>,
     followedArtists: List<FollowedArtist>,
     mostPlayedTracks: List<Track> = emptyList(),
-    favoriteTimestamps: Map<String, Long> = emptyMap()
+    favoriteTimestamps: Map<String, Long> = emptyMap(),
+    localTracks: List<Track> = emptyList()
 ): LibraryCatalog {
     val knownTracks = sequenceOf(
         favorites.asSequence(),
@@ -179,9 +182,16 @@ internal fun buildLibraryCatalog(
         )
     }
 
-    val allTracks = (favorites + offlineItems.map { it.track } + playlists.flatMap { it.tracks })
+    val allTracks = sequenceOf(
+        favorites.asSequence(),
+        offlineItems.asSequence().map { it.track },
+        playlists.asSequence().flatMap { it.tracks.asSequence() },
+        localTracks.asSequence()
+    )
+        .flatten()
         .filter(::isUsableLibraryTrack)
         .distinctBy(::libraryTrackKey)
+        .toList()
 
     val trackRecency = mutableMapOf<String, Long>()
 

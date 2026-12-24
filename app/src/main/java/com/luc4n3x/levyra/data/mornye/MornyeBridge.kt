@@ -217,6 +217,20 @@ object MornyeBridge {
     private var cacheEngine: CacheOnPlayEngine? = null
     @Volatile
     private var loadedExtensionsCount: Int = -1
+    private val deezerCache = java.util.Collections.synchronizedMap(
+        object : LinkedHashMap<String, DeezerEnrichment>(64, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, DeezerEnrichment>?): Boolean = size > 500
+        }
+    )
+
+    private suspend fun fastResolveIsrc(context: Context, track: Track): DeezerEnrichment {
+        if (track.isrc.isNotBlank()) return DeezerEnrichment(isrc = track.isrc)
+        val cacheKey = "${track.artist.trim().lowercase()}|${track.title.trim().lowercase()}"
+        deezerCache[cacheKey]?.let { return it }
+        val resolved = withTimeoutOrNull(2_500L) { resolveIsrcViaDeezer(context, track) } ?: DeezerEnrichment()
+        if (resolved.isrc.isNotBlank()) deezerCache[cacheKey] = resolved
+        return resolved
+    }
 
     fun currentSettings(): MornyeSettings = settingsState.get()
 
@@ -472,7 +486,21 @@ object MornyeBridge {
                 val (mgr, _, cache) = ensureInitialized(context)
                 val quality = settings.streamingQuality
                 val trackKey = buildTrackKey(track, quality)
-                val enriched = withTimeoutOrNull(8_000L) { resolveIsrcViaDeezer(context, track) } ?: DeezerEnrichment()
+                val cachedPath = cache.lookupCached(trackKey)
+                if (!cachedPath.isNullOrBlank()) {
+                    val cachedFile = File(cachedPath)
+                    if (cachedFile.isFile && cachedFile.length() > 0L) {
+                        return@withContext MornyeDownloadOutcome(
+                            file = cachedFile,
+                            provider = "mornye_cache",
+                            codec = cachedFile.extension.uppercase(),
+                            bitDepth = 0,
+                            sampleRate = 0,
+                            cacheHit = true
+                        )
+                    }
+                }
+                val enriched = fastResolveIsrc(context, track)
 
                 // Fast 320k / 96k path: try JioSaavn first with its native AAC_320 / AAC_96 quality string
                 // (~7 MB / ~2s, zero verification popups) before Tidal HIGH and Qobuz FLAC fallback.
@@ -625,7 +653,7 @@ object MornyeBridge {
 
             val scope = mgr.environment().grantDownloadDirectories(listOf(outputDir.absolutePath))
             try {
-                val enriched = withTimeoutOrNull(8_000L) { resolveIsrcViaDeezer(context, track) } ?: DeezerEnrichment()
+                val enriched = fastResolveIsrc(context, track)
 
                 fun runStrategy(
                     targetQuality: MornyeAudioQuality,

@@ -156,8 +156,22 @@ class HomeFeedController(
 
     private fun loadDaily() {
         val library = libraryStore.current
-        val seeds = (library.history.sortedByDescending { it.playedAt }.map { it.track } + library.favorites)
-            .filter { it.videoUrl.isNotBlank() }
+        val excludedNames = library.excludedArtists.values.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
+        val followedNames = library.followedArtists.map { it.title.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
+        val playCountById = library.history.groupBy { it.track.id }.mapValues { (_, list) -> list.sumOf { it.playCount } }
+        val candidateSeeds = (library.history.sortedByDescending { it.playedAt }.map { it.track } + library.favorites)
+            .filter { track ->
+                track.videoUrl.isNotBlank() &&
+                    soundtrackPrimaryArtist(track.artist).lowercase() !in excludedNames
+            }
+            .distinctBy { it.id }
+            .sortedByDescending { track ->
+                val ratingBonus = com.luc4n3x.levyra.desktop.core.taste.DesktopTasteEngine.ratingBonusFor(library, track)
+                val followBonus = if (soundtrackPrimaryArtist(track.artist).lowercase() in followedNames) 25 else 0
+                val playBonus = ((playCountById[track.id] ?: 0).coerceAtMost(20)) * 2
+                ratingBonus + followBonus + playBonus
+            }
+        val seeds = candidateSeeds
             .distinctBy { soundtrackPrimaryArtist(it.artist).lowercase() }
             .take(SEED_COUNT)
         val key = "${LocalDate.now().toEpochDay()}|${seeds.joinToString(",") { it.id }}"
@@ -170,12 +184,14 @@ class HomeFeedController(
                 async {
                     safely { catalog.radio(seed, RADIO_LIMIT) }.orEmpty()
                         .filter(::looksLikeSong)
+                        .filterNot { soundtrackPrimaryArtist(it.artist).lowercase() in excludedNames }
                         .filterNot { soundtrackPrimaryArtist(it.artist).equals(soundtrackPrimaryArtist(seed.artist), ignoreCase = true) }
                         .take(PICKS_PER_SEED * 2)
                         .map { candidate -> async { gate.withPermit { songMatch(candidate) } } }
                         .awaitAll()
                         .filterNotNull()
                         .filterNot { it.id in known }
+                        .filterNot { soundtrackPrimaryArtist(it.artist).lowercase() in excludedNames }
                         .take(PICKS_PER_SEED)
                         .map { DailyPick(it, seed) }
                 }

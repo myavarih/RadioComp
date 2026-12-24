@@ -1674,7 +1674,8 @@ internal fun libraryBrowseInput(state: LevyraUiState): LibraryBrowseInput = Libr
     mostPlayedTracks = state.mostPlayedTracks,
     followedArtists = state.followedArtists,
     sort = state.interfaceSettings.librarySort,
-    direction = state.interfaceSettings.librarySortDirection
+    direction = state.interfaceSettings.librarySortDirection,
+    localTracks = state.localLibrary.catalog.songs
 )
 
 internal fun libraryProjection(state: LevyraUiState): LibraryProjection = LibraryProjection(

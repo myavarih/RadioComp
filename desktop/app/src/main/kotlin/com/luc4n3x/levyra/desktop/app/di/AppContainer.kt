@@ -151,8 +151,28 @@ class AppContainer {
         sponsorBlock = sponsorBlockRepository,
         playerFactory = ::createAudioPlayer,
         findLibraryFile = { track ->
-            if (!settingsStore.current.preferLocalAudio) null
-            else withContext(Dispatchers.IO) { localLibraryStore.current.index.playableMatch(track) }
+            withContext(Dispatchers.IO) {
+                val downloaded = downloadStore.current.records.firstOrNull { rec ->
+                    if (!rec.isPlayable || rec.filePath.isBlank()) return@firstOrNull false
+                    val idMatch = rec.id == track.id || rec.track.id == track.id
+                    val metaMatch = !idMatch &&
+                        track.title.isNotBlank() &&
+                        rec.track.title.trim().equals(track.title.trim(), ignoreCase = true) &&
+                        (track.artist.isBlank() ||
+                            rec.track.artist.trim().equals(track.artist.trim(), ignoreCase = true))
+                    (idMatch || metaMatch) && java.nio.file.Files.isRegularFile(java.nio.file.Path.of(rec.filePath))
+                }
+                if (downloaded != null) {
+                    com.luc4n3x.levyra.desktop.core.localmusic.LocalMediaSource(
+                        url = java.nio.file.Path.of(downloaded.filePath).toUri().toASCIIString(),
+                        label = downloaded.mediaLabel.ifBlank { "Offline" }
+                    )
+                } else if (!settingsStore.current.preferLocalAudio) {
+                    null
+                } else {
+                    localLibraryStore.current.index.playableMatch(track)
+                }
+            }
         }
     )
 
@@ -260,8 +280,14 @@ class AppContainer {
             syncId = current.cloudSyncId,
             localLibrary = libraryStore.current
         )
+        val remoteSnapshot = result.remoteSnapshot
         val merged = result.mergedLibrary
-        if (result.ok && merged != null) {
+        if (result.ok && remoteSnapshot != null) {
+            libraryStore.applyMergedLibraryTransform { latest ->
+                com.luc4n3x.levyra.desktop.core.sync.CloudflareStatsSyncEngine.mergeSnapshotIntoLibrary(latest, remoteSnapshot)
+            }
+            settingsStore.update { it.copy(cloudSyncLastSyncedAt = result.syncedAt) }
+        } else if (result.ok && merged != null) {
             libraryStore.applyMergedLibrary(merged)
             settingsStore.update { it.copy(cloudSyncLastSyncedAt = result.syncedAt) }
         }
@@ -394,7 +420,8 @@ class AppContainer {
         }
         scope.launch {
             unisonClient.incomingSync.collect { sync ->
-                val current = playbackController.state.value.current
+                val state = playbackController.state.value
+                val current = state.current
                 if (current?.id != sync.trackId) {
                     val track = com.luc4n3x.levyra.desktop.core.model.Track(
                         id = sync.trackId,
@@ -405,6 +432,22 @@ class AppContainer {
                         videoUrl = "https://music.youtube.com/watch?v=${sync.trackId}"
                     )
                     playbackController.playTracks(listOf(track), 0)
+                    if (sync.positionMs > 2_000L) {
+                        delay(800L)
+                        playbackController.seekTo(sync.positionMs)
+                    }
+                    if (!sync.isPlaying) {
+                        playbackController.pauseLocalPlayback()
+                    }
+                } else {
+                    if (kotlin.math.abs(state.positionMs - sync.positionMs) > 2_500L) {
+                        playbackController.seekTo(sync.positionMs)
+                    }
+                    if (sync.isPlaying && !state.isPlaying) {
+                        playbackController.togglePlayPause()
+                    } else if (!sync.isPlaying && state.isPlaying) {
+                        playbackController.pauseLocalPlayback()
+                    }
                 }
             }
         }

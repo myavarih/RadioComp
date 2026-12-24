@@ -95,6 +95,10 @@ internal fun RadioScreen(
     onFavoriteSort: (RadioFavoriteSort) -> Unit,
     onFavoriteOrder: (List<String>) -> Unit,
     onPlay: (List<Track>, Int) -> Unit,
+    onOpenGuessGame: (() -> Unit)? = null,
+    onOpenLyricsGame: (() -> Unit)? = null,
+    onOpenUnison: (() -> Unit)? = null,
+    onStartMoodJourney: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val strings = LocalStrings.current
@@ -130,11 +134,37 @@ internal fun RadioScreen(
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
         item {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
                 Box(Modifier.size(52.dp).clip(SunnyShape).background(SectionTints.Amber), contentAlignment = Alignment.Center) {
                     Icon(LevyraIcons.Radio, contentDescription = null, tint = Color(0xFF2A1A05), modifier = Modifier.size(24.dp))
                 }
-                Text(copy.title, style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Bold))
+                Text(copy.title, style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Bold), modifier = Modifier.weight(1f))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (onOpenGuessGame != null) {
+                        androidx.compose.material3.FilledTonalButton(onClick = onOpenGuessGame) {
+                            Text("Guess Song")
+                        }
+                    }
+                    if (onOpenLyricsGame != null) {
+                        androidx.compose.material3.FilledTonalButton(onClick = onOpenLyricsGame) {
+                            Text("Guess Lyrics")
+                        }
+                    }
+                    if (onOpenUnison != null) {
+                        androidx.compose.material3.FilledTonalButton(onClick = onOpenUnison) {
+                            Text("Unison")
+                        }
+                    }
+                    if (onStartMoodJourney != null) {
+                        androidx.compose.material3.OutlinedButton(onClick = onStartMoodJourney) {
+                            Text("Mood Journey")
+                        }
+                    }
+                }
             }
         }
         item {

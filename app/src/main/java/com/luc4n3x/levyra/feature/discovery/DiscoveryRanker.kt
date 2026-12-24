@@ -112,7 +112,7 @@ object DiscoveryRanker {
             DiscoveryReasonKind.City -> 22
         }
         score += affinity / 2
-        if (followed) score += 18
+        if (followed) score += 24
         if (candidate.fresh) score += if (affinity > 0 || followed) 18 else 6
         if (candidate.reason.kind == DiscoveryReasonKind.NewRelease && affinity == 0 && !followed && !profile.isColdStart) score -= 14
         score += metadataQuality(track)

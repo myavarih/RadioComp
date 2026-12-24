@@ -2800,6 +2800,8 @@ fun LevyraApp(
                                 currentTrackId = state.currentTrack?.id,
                                 bottomInset = exploreDestinationBottomInset(state),
                                 onPlayTracks = viewModel::playFrom,
+                                onPlayNext = viewModel::playNext,
+                                onEnqueue = viewModel::addToQueue,
                                 onTrackActions = { track -> trackActionTarget = track },
                                 onOpenArtistByName = viewModel::openArtistByName,
                                 onSyncRatingFavorite = { track, stars ->
@@ -5808,8 +5810,10 @@ private fun ArtistOverlay(
     onOpenArtistByName: (String) -> Unit = {}
 ) {
     val profile = state.artistProfile
-    val likedTracks = remember(state.favorites, profile) {
-        profile?.let { com.luc4n3x.levyra.domain.likedTracksByArtist(state.favorites, it) }.orEmpty()
+    val likedTracks = remember(state.localLibrary.catalog.songs, state.downloads, state.favorites, state.playlists, profile) {
+        profile?.let {
+            ownedTracksByArtist(state.localLibrary.catalog.songs, state.downloads, state.favorites, state.playlists, it)
+        }.orEmpty()
     }
     val selection = rememberTrackSelectionState()
     var batchAddTargets by remember { mutableStateOf<List<Track>>(emptyList()) }
@@ -18390,7 +18394,13 @@ private fun settlePlayerVerticalGesture(
 ) {
     volumeAccumulator.value = 0f
     if (event.zone == PlayerGestureZone.Center) {
-        uiActions.collapse.dragEnd(event.velocityPx)
+        if (event.totalPx < -96f || event.velocityPx < -700f) {
+            uiActions.haptic()
+            uiActions.openQueue()
+            uiActions.collapse.dragEnd(0f)
+        } else {
+            uiActions.collapse.dragEnd(event.velocityPx)
+        }
     }
 }
 

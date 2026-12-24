@@ -10,9 +10,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -117,15 +119,25 @@ fun LyricsAmbientBackdrop(
 
 @Composable
 private fun lyricsAmbientDrift(enabled: Boolean): State<Float> {
-    if (!enabled) return remember { mutableFloatStateOf(0.5f) }
-    val transition = rememberInfiniteTransition(label = "lyrics-ambient")
-    return transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = LYRICS_AMBIENT_DRIFT_MS, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "lyrics-ambient-drift"
-    )
+    val state = remember { mutableFloatStateOf(0.5f) }
+    LaunchedEffect(enabled) {
+        if (!enabled) {
+            state.floatValue = 0.5f
+            return@LaunchedEffect
+        }
+        val stepMs = 66L
+        var elapsed = 0L
+        var forward = true
+        while (true) {
+            delay(stepMs)
+            elapsed += stepMs
+            if (elapsed >= LYRICS_AMBIENT_DRIFT_MS) {
+                elapsed = 0L
+                forward = !forward
+            }
+            val fraction = (elapsed.toFloat() / LYRICS_AMBIENT_DRIFT_MS.toFloat()).coerceIn(0f, 1f)
+            state.floatValue = if (forward) fraction else 1f - fraction
+        }
+    }
+    return state
 }

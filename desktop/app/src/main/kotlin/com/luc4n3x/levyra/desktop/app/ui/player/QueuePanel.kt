@@ -52,12 +52,22 @@ fun QueuePanel(
             .fillMaxHeight()
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
     ) {
+        val totalDurationMs = queue.items.sumOf { it.durationMs.coerceAtLeast(0L) }
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(text = strings.queueTitle, style = MaterialTheme.typography.titleMedium)
+            Column {
+                Text(text = strings.queueTitle, style = MaterialTheme.typography.titleMedium)
+                if (!queue.isEmpty) {
+                    Text(
+                        text = "${queue.items.size} · ${Format.duration(totalDurationMs)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = onClear, enabled = !queue.isEmpty) {
                     Text(strings.queueClear)

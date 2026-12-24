@@ -23,11 +23,31 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.SelectAll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -128,6 +148,14 @@ private val QUICK_SORT_MODES = listOf(
     TracksSortMode.BitrateDesc
 )
 
+internal enum class TracksFilterMode(val label: String) {
+    All("All"),
+    TopRated("4–5★"),
+    Unplayed("Unplayed"),
+    HighQuality("HQ / Lossless")
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 internal fun TracksTabScreen(
     localSongs: List<Track>,
@@ -135,14 +163,18 @@ internal fun TracksTabScreen(
     currentTrackId: String?,
     bottomInset: Dp,
     onPlayTracks: (List<Track>, Track) -> Unit,
+    onPlayNext: (Track) -> Unit = {},
+    onEnqueue: (Track) -> Unit = {},
     onTrackActions: (Track) -> Unit,
     onOpenArtistByName: (String) -> Unit,
     onSyncRatingFavorite: (Track, Int) -> Unit
 ) {
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val prefs = remember(context) { context.getSharedPreferences(TRACKS_PREFS, Context.MODE_PRIVATE) }
     val colors = MaterialTheme.colorScheme
+    val listState = rememberLazyListState()
 
     LaunchedEffect(context) {
         TrackRatingsStore.loadSync(context)
@@ -176,6 +208,10 @@ internal fun TracksTabScreen(
     }
 
     var searchQuery by remember { mutableStateOf("") }
+    var filterMode by remember { mutableStateOf(TracksFilterMode.All) }
+    var selectedTrackIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var confirmDeleteTracks by remember { mutableStateOf<List<Track>>(emptyList()) }
+    var scrubberActiveLabel by remember { mutableStateOf<String?>(null) }
     var viewMode by remember {
         mutableStateOf(
             TracksViewMode.entries.firstOrNull { it.name == prefs.getString(KEY_VIEW_MODE, null) }
@@ -208,38 +244,132 @@ internal fun TracksTabScreen(
         }
     }
 
-    fun requestDeleteFromDevice(track: Track) {
-        val uriStr = track.streamUrl.trim()
-        val uri = runCatching { android.net.Uri.parse(uriStr) }.getOrNull() ?: return
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R &&
-            uri.scheme.equals("content", ignoreCase = true) &&
-            uri.authority == android.provider.MediaStore.AUTHORITY
-        ) {
+    fun executeDeleteTracks(tracks: List<Track>) {
+        if (tracks.isEmpty()) return
+        val mediaStoreUris = mutableListOf<android.net.Uri>()
+        val directTargets = mutableListOf<Pair<Track, android.net.Uri>>()
+        tracks.forEach { track ->
+            val uri = runCatching { android.net.Uri.parse(track.streamUrl.trim()) }.getOrNull() ?: return@forEach
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R &&
+                uri.scheme.equals("content", ignoreCase = true) &&
+                uri.authority == android.provider.MediaStore.AUTHORITY
+            ) {
+                mediaStoreUris += uri
+            } else {
+                directTargets += track to uri
+            }
+        }
+        if (mediaStoreUris.isNotEmpty() && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
             val req = runCatching {
-                android.provider.MediaStore.createDeleteRequest(context.contentResolver, listOf(uri))
+                android.provider.MediaStore.createDeleteRequest(context.contentResolver, mediaStoreUris)
             }.getOrNull()
             if (req != null) {
-                pendingDeleteTrack = track
+                pendingDeleteTrack = tracks.first()
                 deleteConsentLauncher.launch(
                     androidx.activity.result.IntentSenderRequest.Builder(req.intentSender).build()
                 )
-                return
             }
         }
-        val deleted = runCatching {
-            if (uri.scheme.equals("file", ignoreCase = true)) {
-                java.io.File(uri.path.orEmpty()).delete()
-            } else {
-                context.contentResolver.delete(uri, null, null) > 0
+        if (directTargets.isNotEmpty()) {
+            var deletedCount = 0
+            directTargets.forEach { (_, uri) ->
+                val ok = runCatching {
+                    if (uri.scheme.equals("file", ignoreCase = true)) {
+                        java.io.File(uri.path.orEmpty()).delete()
+                    } else {
+                        context.contentResolver.delete(uri, null, null) > 0
+                    }
+                }.getOrDefault(false)
+                if (ok) deletedCount++
             }
-        }.getOrDefault(false)
-        if (deleted) {
-            com.luc4n3x.levyra.data.locallibrary.LocalLibraryRepository
-                .get(context)
-                .requestScan(com.luc4n3x.levyra.data.locallibrary.LocalScanMode.Quick, force = true)
-            Toast.makeText(context, "Deleted \"${track.title}\" from device", Toast.LENGTH_SHORT).show()
+            if (deletedCount > 0) {
+                com.luc4n3x.levyra.data.locallibrary.LocalLibraryRepository
+                    .get(context)
+                    .requestScan(com.luc4n3x.levyra.data.locallibrary.LocalScanMode.Quick, force = true)
+                val msg = if (deletedCount == 1) "Deleted \"${directTargets.first().first.title}\" from device"
+                else "Deleted $deletedCount tracks from device"
+                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+            } else if (mediaStoreUris.isEmpty()) {
+                Toast.makeText(context, "Could not delete file", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    fun requestDeleteFromDevice(track: Track) {
+        val uri = runCatching { android.net.Uri.parse(track.streamUrl.trim()) }.getOrNull() ?: return
+        val usesSystemDialog = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R &&
+            uri.scheme.equals("content", ignoreCase = true) &&
+            uri.authority == android.provider.MediaStore.AUTHORITY
+        if (usesSystemDialog) {
+            executeDeleteTracks(listOf(track))
         } else {
-            Toast.makeText(context, "Could not delete file", Toast.LENGTH_SHORT).show()
+            confirmDeleteTracks = listOf(track)
+        }
+    }
+
+    val exportLibraryLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/plain")
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val exported = com.luc4n3x.levyra.data.playlistexport.LibraryCatalogExportAndM3u.exportLibraryForAi(
+                    tracks = localSongs,
+                    ratings = ratings,
+                    playCounts = playCountByKey,
+                    mediaByUri = mediaByUri
+                )
+                val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openOutputStream(uri)?.use { out ->
+                            out.write(exported.toByteArray(Charsets.UTF_8))
+                        }
+                        true
+                    }.getOrDefault(false)
+                }
+                Toast.makeText(
+                    context,
+                    if (ok) "Exported ${localSongs.size} tracks for Claude/AI" else "Could not export library",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    }
+
+    val importM3uLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val text = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                    }.getOrNull()
+                }
+                if (text.isNullOrBlank()) {
+                    Toast.makeText(context, "Could not read M3U file", Toast.LENGTH_SHORT).show()
+                    return@launch
+                }
+                val fallbackName = uri.lastPathSegment?.substringAfterLast('/') ?: "Imported Playlist"
+                val result = com.luc4n3x.levyra.data.playlistexport.LibraryCatalogExportAndM3u.parseAndMatchM3uPlaylist(
+                    content = text,
+                    fallbackName = fallbackName,
+                    libraryTracks = localSongs,
+                    mediaByUri = mediaByUri
+                )
+                if (result.matchedTracks.isEmpty()) {
+                    Toast.makeText(context, "No matching tracks found in M3U (${result.totalEntries} entries)", Toast.LENGTH_LONG).show()
+                } else {
+                    com.luc4n3x.levyra.data.PlaylistStore(context).createForStudio(
+                        name = result.playlistName,
+                        tracks = result.matchedTracks
+                    )
+                    Toast.makeText(
+                        context,
+                        "Imported \"${result.playlistName}\" (${result.matchedTracks.size}/${result.totalEntries} tracks)",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
         }
     }
 
@@ -276,14 +406,27 @@ internal fun TracksTabScreen(
     }
 
     val filteredAndSorted = remember(
-        localSongs, mediaByUri, searchQuery, sortMode, randomSeed, ratings, playCountByKey
+        localSongs, mediaByUri, searchQuery, filterMode, sortMode, randomSeed, ratings, playCountByKey
     ) {
         val q = searchQuery.trim().lowercase(Locale.ROOT)
+        val byFilter = when (filterMode) {
+            TracksFilterMode.All -> localSongs
+            TracksFilterMode.TopRated -> localSongs.filter { (ratings[TrackRatingsStore.ratingKey(it)] ?: 0) >= 4 }
+            TracksFilterMode.Unplayed -> localSongs.filter { playCountOf(it) == 0 }
+            TracksFilterMode.HighQuality -> localSongs.filter { track ->
+                val meta = mediaByUri[track.streamUrl]
+                val mime = meta?.mimeType.orEmpty().lowercase(Locale.ROOT)
+                val name = meta?.displayName.orEmpty().lowercase(Locale.ROOT)
+                (meta?.bitrate ?: 0) >= 300_000 ||
+                    mime.contains("flac") || mime.contains("wav") || mime.contains("alac") ||
+                    name.endsWith(".flac") || name.endsWith(".wav") || name.endsWith(".alac")
+            }
+        }
         val filtered = if (q.isEmpty()) {
-            localSongs
+            byFilter
         } else {
             val tokens = q.split(Regex("\\s+")).filter(String::isNotBlank)
-            localSongs.filter { track ->
+            byFilter.filter { track ->
                 val meta = mediaByUri[track.streamUrl]
                 val haystack = buildString {
                     append(track.title).append(' ')
@@ -327,6 +470,42 @@ internal fun TracksTabScreen(
         }
     }
 
+    val totalDurationLabel = remember(filteredAndSorted) {
+        val totalMs = filteredAndSorted.sumOf { it.durationMs.coerceAtLeast(0L) }
+        val totalMin = totalMs / 60_000L
+        val hours = totalMin / 60L
+        val mins = totalMin % 60L
+        when {
+            hours > 0 -> "${hours}h ${mins}m"
+            mins > 0 -> "${mins}m"
+            else -> ""
+        }
+    }
+
+    if (confirmDeleteTracks.isNotEmpty()) {
+        val targets = confirmDeleteTracks
+        val title = if (targets.size == 1) "Delete \"${targets.first().title}\"?" else "Delete ${targets.size} tracks?"
+        AlertDialog(
+            onDismissRequest = { confirmDeleteTracks = emptyList() },
+            title = { Text(title) },
+            text = { Text("This will permanently delete the audio file(s) from your device.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDeleteTracks = emptyList()
+                    selectedTrackIds = emptySet()
+                    executeDeleteTracks(targets)
+                }) {
+                    Text("Delete", color = colors.error, fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDeleteTracks = emptyList() }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
     if (artistPickerCandidates.isNotEmpty()) {
         ArtistPickerDialog(
             artists = artistPickerCandidates,
@@ -346,7 +525,62 @@ internal fun TracksTabScreen(
                     .fillMaxSize()
                     .statusBarsPadding()
             ) {
-                // Sleek editorial header: Title + count pill + Shuffle CTA + View + Ratings
+                if (selectedTrackIds.isNotEmpty()) {
+                    val selectedTracks = filteredAndSorted.filter { it.id in selectedTrackIds }
+                    Surface(
+                        color = colors.primaryContainer.copy(alpha = 0.85f),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            IconButton(onClick = { selectedTrackIds = emptySet() }) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Clear selection", tint = colors.onPrimaryContainer)
+                            }
+                            Text(
+                                text = "${selectedTracks.size} selected",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.onPrimaryContainer,
+                                modifier = Modifier.weight(1f)
+                            )
+                            IconButton(onClick = {
+                                selectedTrackIds = if (selectedTrackIds.size == filteredAndSorted.size) {
+                                    emptySet()
+                                } else {
+                                    filteredAndSorted.map { it.id }.toSet()
+                                }
+                            }) {
+                                Icon(Icons.Rounded.SelectAll, contentDescription = "Select all", tint = colors.onPrimaryContainer)
+                            }
+                            IconButton(onClick = {
+                                selectedTracks.asReversed().forEach(onPlayNext)
+                                Toast.makeText(context, "Playing ${selectedTracks.size} next", Toast.LENGTH_SHORT).show()
+                                selectedTrackIds = emptySet()
+                            }) {
+                                Icon(Icons.AutoMirrored.Rounded.PlaylistPlay, contentDescription = "Play next", tint = colors.onPrimaryContainer)
+                            }
+                            IconButton(onClick = {
+                                selectedTracks.forEach(onEnqueue)
+                                Toast.makeText(context, "Added ${selectedTracks.size} to queue", Toast.LENGTH_SHORT).show()
+                                selectedTrackIds = emptySet()
+                            }) {
+                                Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = "Add to queue", tint = colors.onPrimaryContainer)
+                            }
+                            IconButton(onClick = {
+                                confirmDeleteTracks = selectedTracks
+                            }) {
+                                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete selected", tint = colors.error)
+                            }
+                        }
+                    }
+                } else {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -364,8 +598,13 @@ internal fun TracksTabScreen(
                         shape = CircleShape,
                         color = colors.surfaceContainerHigh
                     ) {
+                        val countText = if (searchQuery.isBlank() && filterMode == TracksFilterMode.All) {
+                            "${localSongs.size}"
+                        } else {
+                            "${filteredAndSorted.size}/${localSongs.size}"
+                        }
                         Text(
-                            text = if (searchQuery.isBlank()) "${localSongs.size}" else "${filteredAndSorted.size}/${localSongs.size}",
+                            text = if (totalDurationLabel.isNotBlank()) "$countText · $totalDurationLabel" else countText,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = colors.onSurfaceVariant,
@@ -531,8 +770,24 @@ internal fun TracksTabScreen(
                                     }
                                 }
                             )
+                            HorizontalDivider()
+                            DropdownMenuItem(
+                                text = { Text("Export Library for AI / Claude (.txt)") },
+                                onClick = {
+                                    ratingsMenuOpen = false
+                                    exportLibraryLauncher.launch("radiocomp_library_for_ai.txt")
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Import M3U / M3U8 Playlist") },
+                                onClick = {
+                                    ratingsMenuOpen = false
+                                    importM3uLauncher.launch(arrayOf("*/*"))
+                                }
+                            )
                         }
                     }
+                }
                 }
 
                 // Sleek pill-shaped translucent search bar (local-only)
@@ -585,6 +840,38 @@ internal fun TracksTabScreen(
                                 modifier = Modifier
                                     .size(18.dp)
                                     .clickable { searchQuery = "" }
+                            )
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TracksFilterMode.entries.forEach { mode ->
+                        val active = filterMode == mode
+                        Surface(
+                            shape = CircleShape,
+                            color = if (active) colors.secondaryContainer else colors.surfaceContainerHigh.copy(alpha = 0.55f),
+                            border = BorderStroke(
+                                1.dp,
+                                if (active) colors.secondary.copy(alpha = 0.6f) else colors.outlineVariant.copy(alpha = 0.2f)
+                            ),
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable { filterMode = mode }
+                        ) {
+                            Text(
+                                text = mode.label,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                                color = if (active) colors.onSecondaryContainer else colors.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
                             )
                         }
                     }
@@ -702,32 +989,209 @@ internal fun TracksTabScreen(
                         }
                     }
                 } else if (viewMode == TracksViewMode.List) {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 2.dp, bottom = bottomInset + 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        itemsIndexed(filteredAndSorted, key = { idx, t -> "${t.id}:$idx" }) { _, track ->
-                            val rating = ratings[TrackRatingsStore.ratingKey(track)] ?: 0
-                            val plays = playCountOf(track)
-                            LocalTrackListRow(
-                                track = track,
-                                isPlaying = track.id == currentTrackId,
-                                playCount = plays,
-                                rating = rating,
-                                showStars = fiveStarMode || rating > 0,
-                                onPlay = { onPlayTracks(filteredAndSorted, track) },
-                                onArtistClick = { openArtistForTrack(track) },
-                                onRate = { stars ->
-                                    val next = if (stars == rating) 0 else stars
-                                    TrackRatingsStore.setRating(context, track, next)
-                                    if (TrackRatingsStore.isFiveStarMode()) {
-                                        onSyncRatingFavorite(track, next)
+                    val fastScrollLetters = remember(filteredAndSorted, sortMode) {
+                        val map = LinkedHashMap<String, Int>()
+                        filteredAndSorted.forEachIndexed { idx, track ->
+                            val raw = when (sortMode) {
+                                TracksSortMode.ArtistAsc -> track.artist
+                                TracksSortMode.AlbumAsc -> track.album
+                                else -> track.title
+                            }.trim()
+                            val ch = raw.firstOrNull()?.uppercaseChar()
+                            val label = if (ch != null && ch.isLetter()) ch.toString() else "#"
+                            map.putIfAbsent(label, idx)
+                        }
+                        map
+                    }
+                    val showAlphaRail = filteredAndSorted.size >= 30 &&
+                        (sortMode == TracksSortMode.TitleAsc || sortMode == TracksSortMode.TitleDesc ||
+                            sortMode == TracksSortMode.ArtistAsc || sortMode == TracksSortMode.AlbumAsc)
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(
+                                start = 12.dp,
+                                end = if (showAlphaRail) 26.dp else 12.dp,
+                                top = 2.dp,
+                                bottom = bottomInset + 16.dp
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            itemsIndexed(filteredAndSorted, key = { idx, t -> "${t.id}:$idx" }) { _, track ->
+                                val rating = ratings[TrackRatingsStore.ratingKey(track)] ?: 0
+                                val plays = playCountOf(track)
+                                val meta = mediaByUri[track.streamUrl]
+                                val qualityBadge = remember(meta) {
+                                    val mime = meta?.mimeType.orEmpty().lowercase(Locale.ROOT)
+                                    val name = meta?.displayName.orEmpty().lowercase(Locale.ROOT)
+                                    val kbps = (meta?.bitrate ?: 0) / 1000
+                                    when {
+                                        mime.contains("flac") || name.endsWith(".flac") -> "FLAC"
+                                        mime.contains("wav") || name.endsWith(".wav") -> "WAV"
+                                        mime.contains("alac") || name.endsWith(".alac") -> "ALAC"
+                                        kbps >= 300 -> "${kbps}k"
+                                        else -> ""
                                     }
-                                },
-                                onMore = { onTrackActions(track) },
-                                onDeleteFromDevice = { requestDeleteFromDevice(track) }
-                            )
+                                }
+                                val isSelected = track.id in selectedTrackIds
+                                val dismissState = rememberSwipeToDismissBoxState(
+                                    confirmValueChange = { value ->
+                                        when (value) {
+                                            SwipeToDismissBoxValue.StartToEnd -> {
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                onPlayNext(track)
+                                                Toast.makeText(context, "Playing \"${track.title}\" next", Toast.LENGTH_SHORT).show()
+                                            }
+                                            SwipeToDismissBoxValue.EndToStart -> {
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                onEnqueue(track)
+                                                Toast.makeText(context, "Added \"${track.title}\" to queue", Toast.LENGTH_SHORT).show()
+                                            }
+                                            SwipeToDismissBoxValue.Settled -> Unit
+                                        }
+                                        false
+                                    }
+                                )
+                                SwipeToDismissBox(
+                                    state = dismissState,
+                                    enableDismissFromStartToEnd = selectedTrackIds.isEmpty(),
+                                    enableDismissFromEndToStart = selectedTrackIds.isEmpty(),
+                                    backgroundContent = {
+                                        val dir = dismissState.dismissDirection
+                                        val bgColor = when (dir) {
+                                            SwipeToDismissBoxValue.StartToEnd -> colors.primary.copy(alpha = 0.22f)
+                                            SwipeToDismissBoxValue.EndToStart -> colors.secondary.copy(alpha = 0.22f)
+                                            SwipeToDismissBoxValue.Settled -> Color.Transparent
+                                        }
+                                        val align = if (dir == SwipeToDismissBoxValue.EndToStart) Alignment.CenterEnd else Alignment.CenterStart
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .background(bgColor)
+                                                .padding(horizontal = 20.dp),
+                                            contentAlignment = align
+                                        ) {
+                                            if (dir == SwipeToDismissBoxValue.StartToEnd) {
+                                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                    Icon(Icons.AutoMirrored.Rounded.PlaylistPlay, contentDescription = "Play Next", tint = colors.primary)
+                                                    Text("Play Next", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = colors.primary)
+                                                }
+                                            } else if (dir == SwipeToDismissBoxValue.EndToStart) {
+                                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                    Text("Add to Queue", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = colors.secondary)
+                                                    Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = "Add to Queue", tint = colors.secondary)
+                                                }
+                                            }
+                                        }
+                                    }
+                                ) {
+                                    LocalTrackListRow(
+                                        track = track,
+                                        isPlaying = track.id == currentTrackId,
+                                        isSelected = isSelected,
+                                        selectionMode = selectedTrackIds.isNotEmpty(),
+                                        playCount = plays,
+                                        rating = rating,
+                                        qualityBadge = qualityBadge,
+                                        showStars = fiveStarMode || rating > 0,
+                                        onPlay = {
+                                            if (selectedTrackIds.isNotEmpty()) {
+                                                selectedTrackIds = if (isSelected) selectedTrackIds - track.id else selectedTrackIds + track.id
+                                            } else {
+                                                onPlayTracks(filteredAndSorted, track)
+                                            }
+                                        },
+                                        onLongPress = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            selectedTrackIds = if (isSelected) selectedTrackIds - track.id else selectedTrackIds + track.id
+                                        },
+                                        onPlayNext = {
+                                            onPlayNext(track)
+                                            Toast.makeText(context, "Playing \"${track.title}\" next", Toast.LENGTH_SHORT).show()
+                                        },
+                                        onEnqueue = {
+                                            onEnqueue(track)
+                                            Toast.makeText(context, "Added \"${track.title}\" to queue", Toast.LENGTH_SHORT).show()
+                                        },
+                                        onArtistClick = { openArtistForTrack(track) },
+                                        onRate = { stars ->
+                                            val next = if (stars == rating) 0 else stars
+                                            TrackRatingsStore.setRating(context, track, next)
+                                            if (TrackRatingsStore.isFiveStarMode()) {
+                                                onSyncRatingFavorite(track, next)
+                                            }
+                                        },
+                                        onMore = { onTrackActions(track) },
+                                        onDeleteFromDevice = { requestDeleteFromDevice(track) }
+                                    )
+                                }
+                            }
+                        }
+
+                        if (showAlphaRail && fastScrollLetters.size > 1) {
+                            val keys = remember(fastScrollLetters) { fastScrollLetters.keys.toList() }
+                            var railHeightPx by remember { mutableIntStateOf(1) }
+                            Column(
+                                modifier = Modifier
+                                    .align(Alignment.CenterEnd)
+                                    .padding(end = 2.dp, bottom = bottomInset + 16.dp)
+                                    .width(22.dp)
+                                    .fillMaxHeight(0.78f)
+                                    .onSizeChanged { railHeightPx = it.height.coerceAtLeast(1) }
+                                    .pointerInput(keys) {
+                                        detectVerticalDragGestures(
+                                            onDragEnd = { scrubberActiveLabel = null },
+                                            onDragCancel = { scrubberActiveLabel = null }
+                                        ) { change, _ ->
+                                            change.consume()
+                                            val fraction = (change.position.y / railHeightPx.toFloat()).coerceIn(0f, 1f)
+                                            val idx = (fraction * (keys.size - 1)).toInt().coerceIn(0, keys.lastIndex)
+                                            val label = keys[idx]
+                                            scrubberActiveLabel = label
+                                            val target = fastScrollLetters[label] ?: return@detectVerticalDragGestures
+                                            scope.launch { listState.scrollToItem(target) }
+                                        }
+                                    },
+                                verticalArrangement = Arrangement.SpaceEvenly,
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                val step = (keys.size / 26).coerceAtLeast(1)
+                                keys.forEachIndexed { index, letter ->
+                                    if (index % step == 0 || index == keys.lastIndex) {
+                                        Text(
+                                            text = letter,
+                                            fontSize = 9.sp,
+                                            fontWeight = if (scrubberActiveLabel == letter) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (scrubberActiveLabel == letter) colors.primary else colors.onSurfaceVariant.copy(alpha = 0.65f),
+                                            modifier = Modifier.clickable {
+                                                val target = fastScrollLetters[letter] ?: return@clickable
+                                                scope.launch { listState.scrollToItem(target) }
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                            scrubberActiveLabel?.let { activeLetter ->
+                                Surface(
+                                    shape = CircleShape,
+                                    color = colors.primary,
+                                    shadowElevation = 6.dp,
+                                    modifier = Modifier
+                                        .align(Alignment.Center)
+                                        .size(56.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(
+                                            text = activeLetter,
+                                            style = MaterialTheme.typography.headlineSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = colors.onPrimary
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 } else {
@@ -746,14 +1210,36 @@ internal fun TracksTabScreen(
                         itemsIndexed(filteredAndSorted, key = { idx, t -> "grid:${t.id}:$idx" }) { _, track ->
                             val rating = ratings[TrackRatingsStore.ratingKey(track)] ?: 0
                             val plays = playCountOf(track)
+                            val isSelected = track.id in selectedTrackIds
                             LocalTrackGridCard(
                                 track = track,
                                 compact = viewMode.columns >= 3,
                                 isPlaying = track.id == currentTrackId,
+                                isSelected = isSelected,
                                 playCount = plays,
                                 rating = rating,
                                 showStars = fiveStarMode || rating > 0,
-                                onPlay = { onPlayTracks(filteredAndSorted, track) },
+                                onPlay = {
+                                    if (selectedTrackIds.isNotEmpty()) {
+                                        selectedTrackIds = if (isSelected) selectedTrackIds - track.id else selectedTrackIds + track.id
+                                    } else {
+                                        onPlayTracks(filteredAndSorted, track)
+                                    }
+                                },
+                                onLongPress = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    selectedTrackIds = if (isSelected) selectedTrackIds - track.id else selectedTrackIds + track.id
+                                },
+                                onPlayNext = {
+                                    onPlayNext(track)
+                                    Toast.makeText(context, "Playing \"${track.title}\" next", Toast.LENGTH_SHORT).show()
+                                },
+                                onEnqueue = {
+                                    onEnqueue(track)
+                                    Toast.makeText(context, "Added \"${track.title}\" to queue", Toast.LENGTH_SHORT).show()
+                                },
+                                onMore = { onTrackActions(track) },
+                                onDeleteFromDevice = { requestDeleteFromDevice(track) },
                                 onArtistClick = { openArtistForTrack(track) },
                                 onRate = { stars ->
                                     val next = if (stars == rating) 0 else stars
@@ -779,14 +1265,21 @@ private fun formatTrackDuration(ms: Long): String {
     return "%d:%02d".format(min, sec)
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun LocalTrackListRow(
     track: Track,
     isPlaying: Boolean,
+    isSelected: Boolean,
+    selectionMode: Boolean,
     playCount: Int,
     rating: Int,
+    qualityBadge: String,
     showStars: Boolean,
     onPlay: () -> Unit,
+    onLongPress: () -> Unit,
+    onPlayNext: () -> Unit,
+    onEnqueue: () -> Unit,
     onArtistClick: () -> Unit,
     onRate: (Int) -> Unit,
     onMore: () -> Unit,
@@ -798,11 +1291,15 @@ private fun LocalTrackListRow(
 
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = if (isPlaying) colors.primary.copy(alpha = 0.12f) else Color.Transparent,
+        color = when {
+            isSelected -> colors.primaryContainer.copy(alpha = 0.5f)
+            isPlaying -> colors.primary.copy(alpha = 0.12f)
+            else -> Color.Transparent
+        },
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onPlay)
+            .combinedClickable(onClick = onPlay, onLongClick = onLongPress)
     ) {
         Row(
             modifier = Modifier
@@ -817,11 +1314,13 @@ private fun LocalTrackListRow(
                     .background(colors.surfaceContainerHigh),
                 contentAlignment = Alignment.Center
             ) {
-                if (track.thumbnailUrl.isNotBlank()) {
+                var artFailed by remember(track.id, track.thumbnailUrl) { mutableStateOf(false) }
+                if (track.thumbnailUrl.isNotBlank() && !artFailed) {
                     AsyncImage(
                         model = track.thumbnailUrl,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
+                        onError = { artFailed = true },
                         modifier = Modifier.fillMaxSize()
                     )
                 } else {
@@ -880,6 +1379,20 @@ private fun LocalTrackListRow(
                             color = colors.onSurfaceVariant.copy(alpha = 0.65f)
                         )
                     }
+                    if (qualityBadge.isNotBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(4.dp),
+                            color = colors.primary.copy(alpha = 0.14f)
+                        ) {
+                            Text(
+                                text = qualityBadge,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.primary,
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                            )
+                        }
+                    }
                 }
                 if (showStars) {
                     Row(
@@ -927,6 +1440,14 @@ private fun LocalTrackListRow(
                 }
             }
 
+            if (selectionMode) {
+                Icon(
+                    imageVector = Icons.Rounded.CheckCircle,
+                    contentDescription = if (isSelected) "Selected" else "Not selected",
+                    tint = if (isSelected) colors.primary else colors.onSurfaceVariant.copy(alpha = 0.35f),
+                    modifier = Modifier.padding(horizontal = 8.dp).size(22.dp)
+                )
+            } else {
             Box {
                 IconButton(onClick = { rowMenuOpen = true }, modifier = Modifier.size(36.dp)) {
                     Icon(
@@ -937,6 +1458,20 @@ private fun LocalTrackListRow(
                     )
                 }
                 DropdownMenu(expanded = rowMenuOpen, onDismissRequest = { rowMenuOpen = false }) {
+                    DropdownMenuItem(
+                        text = { Text("Play Next") },
+                        onClick = {
+                            rowMenuOpen = false
+                            onPlayNext()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Add to Queue") },
+                        onClick = {
+                            rowMenuOpen = false
+                            onEnqueue()
+                        }
+                    )
                     DropdownMenuItem(
                         text = { Text("Track options") },
                         onClick = {
@@ -961,28 +1496,37 @@ private fun LocalTrackListRow(
                     )
                 }
             }
+            }
         }
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun LocalTrackGridCard(
     track: Track,
     compact: Boolean,
     isPlaying: Boolean,
+    isSelected: Boolean,
     playCount: Int,
     rating: Int,
     showStars: Boolean,
     onPlay: () -> Unit,
+    onLongPress: () -> Unit,
+    onPlayNext: () -> Unit,
+    onEnqueue: () -> Unit,
+    onMore: () -> Unit,
+    onDeleteFromDevice: () -> Unit,
     onArtistClick: () -> Unit,
     onRate: (Int) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
     val corner = if (compact) 11.dp else 15.dp
+    var cardMenuOpen by remember { mutableStateOf(false) }
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onPlay)
+            .combinedClickable(onClick = onPlay, onLongClick = onLongPress)
     ) {
         Box(
             modifier = Modifier
@@ -991,16 +1535,21 @@ private fun LocalTrackGridCard(
                 .clip(RoundedCornerShape(corner))
                 .background(colors.surfaceContainerHigh)
                 .then(
-                    if (isPlaying) Modifier.border(2.dp, colors.primary, RoundedCornerShape(corner))
-                    else Modifier
+                    when {
+                        isSelected -> Modifier.border(2.5.dp, colors.primary, RoundedCornerShape(corner))
+                        isPlaying -> Modifier.border(2.dp, colors.primary, RoundedCornerShape(corner))
+                        else -> Modifier
+                    }
                 ),
             contentAlignment = Alignment.Center
         ) {
-            if (track.thumbnailUrl.isNotBlank()) {
+            var gridArtFailed by remember(track.id, track.thumbnailUrl) { mutableStateOf(false) }
+            if (track.thumbnailUrl.isNotBlank() && !gridArtFailed) {
                 AsyncImage(
                     model = track.thumbnailUrl,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
+                    onError = { gridArtFailed = true },
                     modifier = Modifier.fillMaxSize()
                 )
             } else {
@@ -1023,6 +1572,40 @@ private fun LocalTrackGridCard(
                         )
                     )
             )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(4.dp)
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = Color.Black.copy(alpha = 0.55f),
+                    modifier = Modifier
+                        .size(26.dp)
+                        .clip(CircleShape)
+                        .clickable { cardMenuOpen = true }
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.MoreVert,
+                            contentDescription = "Track options",
+                            tint = Color.White,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+                DropdownMenu(expanded = cardMenuOpen, onDismissRequest = { cardMenuOpen = false }) {
+                    DropdownMenuItem(text = { Text("Play Next") }, onClick = { cardMenuOpen = false; onPlayNext() })
+                    DropdownMenuItem(text = { Text("Add to Queue") }, onClick = { cardMenuOpen = false; onEnqueue() })
+                    DropdownMenuItem(text = { Text("Track options") }, onClick = { cardMenuOpen = false; onMore() })
+                    DropdownMenuItem(text = { Text("Go to artist") }, onClick = { cardMenuOpen = false; onArtistClick() })
+                    HorizontalDivider()
+                    DropdownMenuItem(
+                        text = { Text("Delete from device", color = colors.error, fontWeight = FontWeight.Medium) },
+                        onClick = { cardMenuOpen = false; onDeleteFromDevice() }
+                    )
+                }
+            }
             if (playCount > 0 || rating > 0) {
                 Surface(
                     shape = CircleShape,

@@ -145,9 +145,10 @@ private fun NavItem(
     val focused by interaction.collectIsFocusedAsState()
     val pressed by interaction.collectIsPressedAsState()
     val onSurface = MaterialTheme.colorScheme.onSurface
+    val accent = MaterialTheme.colorScheme.primary
     val fill by animateColorAsState(
         when {
-            selected -> LevyraBrand.soft.copy(alpha = 0.16f)
+            selected -> accent.copy(alpha = 0.16f)
             pressed -> onSurface.copy(alpha = 0.04f)
             hovered || focused -> onSurface.copy(alpha = 0.06f)
             else -> Color.Transparent
@@ -173,7 +174,7 @@ private fun NavItem(
                 Icon(
                     imageVector = icon,
                     contentDescription = label,
-                    tint = if (selected) LevyraBrand.soft else onSurface.copy(alpha = 0.86f),
+                    tint = if (selected) accent else onSurface.copy(alpha = 0.86f),
                     modifier = Modifier.size(21.dp)
                 )
                 if (!compact) {
@@ -181,7 +182,7 @@ private fun NavItem(
                         text = label,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                        color = if (selected) LevyraBrand.soft else onSurface.copy(alpha = 0.86f),
+                        color = if (selected) accent else onSurface.copy(alpha = 0.86f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)

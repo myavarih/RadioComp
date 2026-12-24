@@ -119,7 +119,7 @@ internal class RadioController(
 
     private fun beginRadioSession() {
         val snapshot = queueEngine.state.value
-        val seed = snapshot.currentTrack?.takeUnless { it.isLiveRadio() || host.isLocalPlaybackTrack(it) }
+        val seed = snapshot.currentTrack?.takeUnless { it.isLiveRadio() }
         radioSession.set(seed?.let { RadioSession(spaceId = snapshot.spaceId, seed = it) })
     }
 
@@ -149,7 +149,6 @@ internal class RadioController(
         val targetUpcoming = radioTailTargetUpcoming(uiState.value.audioSettings.advancedQueuePrefetchTracks)
         if (!force && queueEngine.upcoming(targetUpcoming).size >= targetUpcoming) return null
         if (radioJob?.isActive == true) return null
-        if (host.isLocalPlaybackTrack(anchor) || !host.lyricsNetworkProfile().connected) return null
         val session = radioSession.get()?.takeIf { it.isActiveFor(snapshot) }
         val seed = radioSeedFor(session, snapshot) ?: return null
         return RadioTailRequest(seed = seed, anchor = anchor, generation = snapshot.generation, session = session)
@@ -178,20 +177,90 @@ internal class RadioController(
         continueAfterRadioAppend(mixedRadioTracks, playWhenReady)
     }
 
-    private suspend fun fetchRadioTracks(request: RadioTailRequest, fetchLimit: Int): List<Track> =
-        try {
-            repository.radio(
-                seed = request.seed,
-                languageCode = uiState.value.languageCode,
-                limit = fetchLimit,
-                excludeIds = request.session?.addedIds.orEmpty(),
-                diversify = true
-            )
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
+    private suspend fun fetchRadioTracks(request: RadioTailRequest, fetchLimit: Int): List<Track> {
+        val online = host.lyricsNetworkProfile().connected
+        val remote = if (online) {
+            try {
+                val direct = repository.radio(
+                    seed = request.seed,
+                    languageCode = uiState.value.languageCode,
+                    limit = fetchLimit,
+                    excludeIds = request.session?.addedIds.orEmpty(),
+                    diversify = true
+                )
+                if (direct.isNotEmpty()) {
+                    direct
+                } else {
+                    val query = listOf(request.seed.artist, request.seed.title)
+                        .map { it.trim() }
+                        .filter { it.isNotEmpty() }
+                        .joinToString(" ")
+                    val resolvedSeed = if (query.isNotEmpty()) {
+                        repository.searchOne(query, uiState.value.languageCode)
+                    } else {
+                        null
+                    }
+                    if (resolvedSeed != null) {
+                        repository.radio(
+                            seed = resolvedSeed,
+                            languageCode = uiState.value.languageCode,
+                            limit = fetchLimit,
+                            excludeIds = request.session?.addedIds.orEmpty(),
+                            diversify = true
+                        )
+                    } else {
+                        emptyList()
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                emptyList()
+            }
+        } else {
             emptyList()
         }
+        if (remote.isNotEmpty()) return remote
+        return buildLocalRadioFallback(request.seed, request.session?.addedIds.orEmpty(), fetchLimit)
+    }
+
+    private fun buildLocalRadioFallback(
+        seed: Track,
+        excludeIds: Set<String>,
+        limit: Int
+    ): List<Track> {
+        val state = uiState.value
+        val seedKey = playbackQueueIdentity(seed)
+        val seedArtist = seed.artist.trim().lowercase()
+        val seedAlbum = seed.album.trim().lowercase()
+        val seedTags = seed.moodTags.map { it.trim().lowercase() }.toSet()
+        val pool = sequenceOf(
+            state.localLibrary.catalog.songs.asSequence(),
+            state.favorites.asSequence(),
+            state.playlists.asSequence().flatMap { it.tracks.asSequence() }
+        )
+            .flatten()
+            .filter { candidate ->
+                val id = playbackQueueIdentity(candidate)
+                candidate.title.isNotBlank() &&
+                    id != seedKey &&
+                    candidate.id !in excludeIds &&
+                    id !in excludeIds
+            }
+            .distinctBy { playbackQueueIdentity(it) }
+            .toList()
+        if (pool.isEmpty()) return emptyList()
+        return pool.sortedByDescending { candidate ->
+            var score = 0
+            val artist = candidate.artist.trim().lowercase()
+            if (seedArtist.isNotBlank() && artist == seedArtist) score += 45
+            else if (seedArtist.isNotBlank() && (artist.contains(seedArtist) || seedArtist.contains(artist))) score += 25
+            if (seedAlbum.isNotBlank() && candidate.album.trim().lowercase() == seedAlbum) score += 15
+            if (seedTags.isNotEmpty() && candidate.moodTags.any { it.trim().lowercase() in seedTags }) score += 30
+            score += com.luc4n3x.levyra.data.TrackRatingsStore.ratingBonusFor(candidate)
+            score + (candidate.id.hashCode() and 7)
+        }.take(limit)
+    }
 
     private fun currentRadioSnapshot(request: RadioTailRequest): PlaybackQueueSnapshot? {
         val current = queueEngine.state.value

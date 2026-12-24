@@ -49,4 +49,13 @@ class LyricsController(
             }
         }
     }
+
+    suspend fun fetchLines(track: Track): List<String> {
+        val resolved = repository.lyricsFor(track) ?: return emptyList()
+        return if (resolved.lines.isNotEmpty()) {
+            resolved.lines.map { it.text }
+        } else {
+            resolved.plainText.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
+        }
+    }
 }

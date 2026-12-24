@@ -11,5 +11,6 @@ data class TrackActions(
     val onPlayNext: (Track) -> Unit,
     val onEnqueue: (Track) -> Unit,
     val onToggleFavorite: (Track) -> Unit,
-    val onAddToPlaylist: (Track) -> Unit
+    val onAddToPlaylist: (Track) -> Unit,
+    val onStartRadio: ((Track) -> Unit)? = null
 )

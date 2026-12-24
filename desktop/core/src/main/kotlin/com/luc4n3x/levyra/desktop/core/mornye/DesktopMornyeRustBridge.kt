@@ -192,13 +192,42 @@ class DesktopMornyeRustBridge(
         runCatching { cache.clearCache() }
     }
 
+    private val deezerCache = java.util.Collections.synchronizedMap(
+        object : LinkedHashMap<String, DeezerEnrichment>(64, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, DeezerEnrichment>?): Boolean = size > 500
+        }
+    )
+
+    private suspend fun fastResolveIsrc(track: Track): DeezerEnrichment {
+        val cacheKey = "${track.artist.trim().lowercase()}|${track.title.trim().lowercase()}"
+        deezerCache[cacheKey]?.let { return it }
+        val resolved = withTimeoutOrNull(2_500L) { resolveIsrcViaDeezer(track) } ?: DeezerEnrichment()
+        if (resolved.isrc.isNotBlank()) deezerCache[cacheKey] = resolved
+        return resolved
+    }
+
     suspend fun resolveForPlayback(track: Track): DesktopMornyeOutcome? = withContext(Dispatchers.IO) {
         if (!hasEnabledExtensions()) return@withContext null
         val (mgr, _, cache) = ensureInitialized() ?: return@withContext null
 
         try {
-            val enriched = withTimeoutOrNull(6_000L) { resolveIsrcViaDeezer(track) } ?: DeezerEnrichment()
             val trackKey = buildTrackKey(track, "high")
+            val losslessKey = buildTrackKey(track, "lossless")
+            for (key in listOf(trackKey, losslessKey)) {
+                val cachedPath = runCatching { cache.lookupCached(key) }.getOrNull()
+                if (!cachedPath.isNullOrBlank()) {
+                    val cachedFile = File(cachedPath)
+                    if (cachedFile.isFile && cachedFile.length() > 0L) {
+                        return@withContext DesktopMornyeOutcome(
+                            file = cachedFile,
+                            provider = "mornye_cache",
+                            codec = cachedFile.extension.uppercase(),
+                            cacheHit = true
+                        )
+                    }
+                }
+            }
+            val enriched = fastResolveIsrc(track)
 
             var hit: CacheOnPlayResult? = null
             val installedIds = parseInstalled(mgr.installed()).filter { it.enabled }.map { it.id }
@@ -223,7 +252,6 @@ class DesktopMornyeRustBridge(
 
             if (hit == null) {
                 syncProvidersLocked(mgr)
-                val losslessKey = buildTrackKey(track, "lossless")
                 val losslessJson = buildDownloadRequestJson(track, enriched, "LOSSLESS")
                 val fallbackRes = runCatching { cache.resolveOrDownload(losslessKey, losslessJson) }.getOrNull()
                 if (fallbackRes != null && fallbackRes.success && fallbackRes.filePath.isNotBlank()) {
