@@ -4,9 +4,13 @@
   "private": true,
   "scripts": {
     "dev": "wrangler dev",
-    "deploy": "wrangler deploy"
+    "deploy": "wrangler deploy",
+    "build": "cf build",
+    "cf-typegen": "cf workers types"
   },
   "devDependencies": {
+    "cf": "^1.4.0",
+    "typescript": "^7.1.2",
     "wrangler": "^4.0.0"
   }
 }
