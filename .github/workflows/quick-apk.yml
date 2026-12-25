@@ -108,7 +108,20 @@ jobs:
             printf "%s" "${LEVYRA_KEYSTORE_BASE64}" | tr -d '\r\n' | base64 --decode > "${LEVYRA_KEYSTORE_FILE}"
             keytool -list -keystore "${LEVYRA_KEYSTORE_FILE}" -storepass "${LEVYRA_KEYSTORE_PASSWORD}" -alias "${LEVYRA_KEY_ALIAS}" >/dev/null
           else
-            echo "::notice::LEVYRA_KEYSTORE_BASE64 is not configured; building R8-optimized release APK with fallback signing."
+            echo "::notice::LEVYRA_KEYSTORE_BASE64 is not configured; generating ephemeral signing keystore for R8-optimized release APK."
+            rm -f "${LEVYRA_KEYSTORE_FILE}"
+            keytool -genkeypair -v \
+              -keystore "${LEVYRA_KEYSTORE_FILE}" \
+              -storepass "levyra-preview" \
+              -keypass "levyra-preview" \
+              -alias "levyra-preview" \
+              -keyalg RSA -keysize 2048 -validity 3650 \
+              -dname "CN=Levyra Preview, OU=CI, O=Levyra, L=Unknown, ST=Unknown, C=US"
+            {
+              echo "LEVYRA_KEYSTORE_PASSWORD=levyra-preview"
+              echo "LEVYRA_KEY_ALIAS=levyra-preview"
+              echo "LEVYRA_KEY_PASSWORD=levyra-preview"
+            } >> "${GITHUB_ENV}"
           fi
 
       - name: Build Mornye Android Libraries
