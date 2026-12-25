@@ -131,24 +131,28 @@ internal fun lyricsShareSnapshot(track: Track?, selected: List<LyricLine>): Lyri
 internal data class LyricsShareCardContent(
     val title: String,
     val artist: String,
-    val lyrics: List<String>
+    val lyrics: List<String>,
+    val mysterySong: Boolean = false
 )
 
 internal fun lyricsShareCardContent(
     snapshot: LyricsShareSnapshot,
-    mode: LyricsShareTextMode
+    mode: LyricsShareTextMode,
+    mysterySong: Boolean = false
 ): LyricsShareCardContent = LyricsShareCardContent(
-    title = snapshot.track.title.trim(),
-    artist = snapshot.track.artist.trim(),
+    title = if (mysterySong) "" else snapshot.track.title.trim(),
+    artist = if (mysterySong) "" else snapshot.track.artist.trim(),
     lyrics = snapshot.textLines(mode)
         .map { boundedLyricsShareText(it, LYRICS_SHARE_MAX_LINE_CODE_POINTS) }
-        .filter(String::isNotBlank)
+        .filter(String::isNotBlank),
+    mysterySong = mysterySong
 )
 
 internal const val LYRICS_SHARE_MAX_LINE_CODE_POINTS = 240
 
 internal fun lyricsShareCaption(content: LyricsShareCardContent): String =
-    listOf(content.title, content.artist).filter(String::isNotBlank).joinToString(" — ")
+    if (content.mysterySong) "Guess the song"
+    else listOf(content.title, content.artist).filter(String::isNotBlank).joinToString(" — ")
 
 internal object LyricsShareCardColors {
     private const val MAX_BACKGROUND_LUMINANCE = 0.16

@@ -173,9 +173,10 @@ internal object LyricsShareCard {
         try {
             val canvas = Canvas(bitmap)
             canvas.scale(widthPx / DESIGN_WIDTH, widthPx / DESIGN_WIDTH)
-            val showArtwork = artwork != null && style != LyricsShareCardStyle.MINIMAL
-            drawBackground(canvas, style, artwork, accents)
-            drawHeader(canvas, content, artwork.takeIf { showArtwork })
+            val effectiveArtwork = artwork.takeUnless { content.mysterySong }
+            val showArtwork = effectiveArtwork != null && style != LyricsShareCardStyle.MINIMAL
+            drawBackground(canvas, style, effectiveArtwork, accents)
+            drawHeader(canvas, content, effectiveArtwork.takeIf { showArtwork })
             drawLyrics(canvas, content.lyrics)
             drawFooter(canvas)
             completed = true
@@ -254,6 +255,31 @@ internal object LyricsShareCard {
     }
 
     private fun drawHeader(canvas: Canvas, content: LyricsShareCardContent, artwork: Bitmap?) {
+        if (content.mysterySong) {
+            val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.argb(46, 255, 255, 255)
+            }
+            val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 2f
+                color = Color.argb(90, 255, 255, 255)
+            }
+            val labelPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.argb(230, 255, 255, 255)
+                textSize = 40f
+                letterSpacing = 0.14f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            }
+            val label = "?  MYSTERY SONG"
+            val textWidth = labelPaint.measureText(label)
+            val pillRect = RectF(MARGIN, MARGIN + 24f, MARGIN + textWidth + 76f, MARGIN + 124f)
+            canvas.drawRoundRect(pillRect, 50f, 50f, badgePaint)
+            canvas.drawRoundRect(pillRect, 50f, 50f, borderPaint)
+            val fm = labelPaint.fontMetrics
+            val baseline = pillRect.centerY() - (fm.ascent + fm.descent) / 2f
+            canvas.drawText(label, pillRect.left + 38f, baseline, labelPaint)
+            return
+        }
         val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
             textSize = 60f

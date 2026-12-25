@@ -9804,7 +9804,7 @@ private fun StudioHomeScreen(
         stableSpotlightIdState = stableSpotlightIdState,
         addTargetState = addTargetState
     )
-    if (LevyraIsAppleMusic || LevyraIsYouTubeMusic || LevyraIsQobuz || LevyraIsAtelier || LevyraIsMono) {
+    if (!state.localMode && (LevyraIsAppleMusic || LevyraIsYouTubeMusic || LevyraIsQobuz || LevyraIsAtelier || LevyraIsMono)) {
         val skinHomeData = with(homeContext) {
                 AppleMusicHomeData(
                     selectedChartId = state.selectedChartId,
@@ -10403,12 +10403,13 @@ private fun StudioHomeContent(
     var spotifyFilterName by rememberSaveable { mutableStateOf(SpotifyHomeFilter.All.name) }
     with(c) {
         val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-        val homeTopPadding = if (LevyraIsSpotify) SpotifyDesign.filterRowHeight else 8.dp
+        val spotifyHomeActive = LevyraIsSpotify && !state.localMode
+        val homeTopPadding = if (spotifyHomeActive) SpotifyDesign.filterRowHeight else 8.dp
         val spotifyFilters = remember(homeRenderOrder, studioLayout) {
             SpotifyHomeFilter.available(homeRenderOrder.filterNot(studioLayout::isHidden))
         }
         val spotifyFilter = SpotifyHomeFilter.selected(spotifyFilterName, spotifyFilters)
-        val shownOrder = if (LevyraIsSpotify) homeRenderOrder.filter(spotifyFilter::accepts) else homeRenderOrder
+        val shownOrder = if (spotifyHomeActive) homeRenderOrder.filter(spotifyFilter::accepts) else homeRenderOrder
         val homeLocalAnimations = LocalAnimationsEnabled.current && studioLayout.motion != HomeMotion.Reduced
         val portrait = rememberStudioHomePortraitScroll(homeListState, homeStyle)
         val homeGlass = rememberTopBlurGlass()
@@ -10442,10 +10443,10 @@ private fun StudioHomeContent(
                     ),
                     verticalArrangement = Arrangement.spacedBy(homeSectionGap)
                 ) {
-                    homeEntrance(this, homeListState).studioHomeFilteredSections(c, flowShortcutTracks, statusBarTop, homeTopPadding, spotifyFilter, shownOrder, youtubeMusicHome, homeRadio, homeDiscovery, LevyraIsSpotify)
+                    homeEntrance(this, homeListState).studioHomeFilteredSections(c, flowShortcutTracks, statusBarTop, homeTopPadding, spotifyFilter, shownOrder, youtubeMusicHome, homeRadio, homeDiscovery, spotifyHomeActive)
                 }
                 ProgressiveTopBlur(homeGlass, homeListState, Modifier.fillMaxWidth().height(statusBarTop + TopBlurBandHeight), followFirstItem = true)
-                if (LevyraIsSpotify) {
+                if (spotifyHomeActive) {
                     SpotifyHomeFilterBar(
                         name = state.userName,
                         selected = spotifyFilter,
@@ -26059,7 +26060,7 @@ private fun LazyListScope.studioHomeFilteredSections(c: StudioHomeContext, flowS
         return
     }
     studioHomeHeaderItems(c, flowShortcutTracks, statusBarTop, homeTopPadding, spotifyFilter.accepts(HomeSectionId.Spotlight))
-    if (c.stagedSpotlight != null && !c.studioLayout.isHidden(HomeSectionId.Discovery) &&
+    if (!c.state.localMode && c.stagedSpotlight != null && !c.studioLayout.isHidden(HomeSectionId.Discovery) &&
         (!spotify || spotifyFilter.accepts(HomeSectionId.Discovery))
     ) {
         discoverySection(homeDiscovery, c.homeStyle, c.styleSpec, c.homeAnimationsEnabled)

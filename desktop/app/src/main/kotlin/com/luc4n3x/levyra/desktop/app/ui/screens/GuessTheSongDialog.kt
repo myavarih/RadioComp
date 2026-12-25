@@ -80,7 +80,7 @@ internal fun GuessTheSongDialog(
     fun triggerSnippet(durationMs: Long) {
         val song = target ?: return
         snippetJob?.cancel()
-        val startMs = if (song.durationMs > 40_000L) (song.durationMs * 0.25f).toLong() else 0L
+        val startMs = 0L
         onPlaySnippet(song, startMs)
         snippetJob = scope.launch {
             delay(durationMs + 450L)

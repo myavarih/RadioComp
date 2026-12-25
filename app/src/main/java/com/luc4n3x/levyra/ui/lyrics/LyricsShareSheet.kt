@@ -80,6 +80,7 @@ internal fun LyricsShareSheet(
         enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
     )
     var style by rememberSaveable { mutableStateOf(LyricsShareCardStyle.ARTWORK) }
+    var mysterySong by rememberSaveable { mutableStateOf(false) }
     var mode by remember(snapshot) { mutableStateOf(LyricsShareTextMode.ORIGINAL) }
     val artwork = remember(snapshot) { LyricsShareResource<Bitmap>(Bitmap::recycle) }
     var accents by remember(snapshot) { mutableStateOf<Pair<Int, Int>?>(null) }
@@ -87,7 +88,7 @@ internal fun LyricsShareSheet(
     var exportRequest by remember(snapshot) { mutableIntStateOf(0) }
     var exporting by remember(snapshot) { mutableStateOf(false) }
     var exportFailed by remember(snapshot) { mutableStateOf(false) }
-    val content = remember(snapshot, mode) { lyricsShareCardContent(snapshot, mode) }
+    val content = remember(snapshot, mode, mysterySong) { lyricsShareCardContent(snapshot, mode, mysterySong) }
     val previewKey = remember(content, style) { LyricsSharePreviewKey(content, style) }
     val preview = previewState.readyFor(previewKey)?.takeUnless(Bitmap::isRecycled)
     val previewFailed = previewState.failedFor(previewKey)
@@ -190,6 +191,11 @@ internal fun LyricsShareSheet(
                         onClick = { style = option }
                     )
                 }
+                ShareOptionChip(
+                    label = "Mystery Song",
+                    selected = mysterySong,
+                    onClick = { mysterySong = !mysterySong }
+                )
             }
             if (snapshot.availableModes.size > 1) {
                 FlowRow(

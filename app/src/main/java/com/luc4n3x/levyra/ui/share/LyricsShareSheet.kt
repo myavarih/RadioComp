@@ -161,6 +161,7 @@ internal fun LyricsShareSheet(
     var shape by remember { mutableStateOf(LyricsCardShape.Story) }
     var textSize by remember { mutableStateOf(LyricsCardTextSize.Auto) }
     var align by remember { mutableStateOf(LyricsCardAlign.Start) }
+    var mysterySong by remember { mutableStateOf(false) }
 
     var artwork by remember(track.id) { mutableStateOf<Bitmap?>(null) }
     var colors by remember(track.id) { mutableStateOf<StoryShareColors?>(null) }
@@ -176,7 +177,7 @@ internal fun LyricsShareSheet(
 
     val chosenLines = selectedIndices.sorted().mapNotNull { selectableLines.getOrNull(it) }
 
-    LaunchedEffect(stepCustomize, chosenLines, background, shape, textSize, align, artwork, colors) {
+    LaunchedEffect(stepCustomize, chosenLines, background, shape, textSize, align, mysterySong, artwork, colors) {
         if (!stepCustomize || chosenLines.isEmpty()) return@LaunchedEffect
         val palette = colors ?: return@LaunchedEffect
         preview = withContext(Dispatchers.Default) {
@@ -190,6 +191,7 @@ internal fun LyricsShareSheet(
                 shape = shape,
                 textSize = textSize,
                 align = align,
+                mysterySong = mysterySong,
                 maxWidthPx = 640
             )
         }
@@ -212,6 +214,7 @@ internal fun LyricsShareSheet(
                     shape = shape,
                     textSize = textSize,
                     align = align,
+                    mysterySong = mysterySong,
                     maxWidthPx = shape.exportW
                 )
             }
@@ -456,6 +459,15 @@ internal fun LyricsShareSheet(
                                 )
                             )
                         }
+                        FilterChip(
+                            selected = mysterySong,
+                            onClick = { mysterySong = !mysterySong },
+                            label = { Text("Mystery Song") },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = Color(0xFF22D3EE).copy(alpha = 0.22f),
+                                selectedLabelColor = Color(0xFF67E8F9)
+                            )
+                        )
                     }
 
                     statusText?.let { msg ->
@@ -489,7 +501,8 @@ internal fun LyricsShareSheet(
                                 exportAndRun { bmp ->
                                     val uri = StoryShareCard.export(context, bmp)
                                     if (uri != null) {
-                                        val intent = StoryShareCard.shareIntent(uri, "${track.title} — ${track.artist}")
+                                        val shareText = if (mysterySong) "Guess the song" else "${track.title} — ${track.artist}"
+                                        val intent = StoryShareCard.shareIntent(uri, shareText)
                                         withContext(Dispatchers.Main) {
                                             context.startActivity(Intent.createChooser(intent, "Share Lyrics"))
                                         }
@@ -530,6 +543,7 @@ private object LyricsCardRenderer {
         shape: LyricsCardShape,
         textSize: LyricsCardTextSize,
         align: LyricsCardAlign,
+        mysterySong: Boolean = false,
         maxWidthPx: Int
     ): Bitmap {
         val scale = maxWidthPx.toFloat() / shape.exportW.toFloat()
@@ -544,12 +558,13 @@ private object LyricsCardRenderer {
         val isLight = background == LyricsCardBackground.Light
         val primaryTextColor = if (isLight) AndroidColor.rgb(20, 22, 28) else AndroidColor.WHITE
         val secondaryTextColor = if (isLight) AndroidColor.argb(175, 20, 22, 28) else AndroidColor.argb(195, 255, 255, 255)
+        val effectiveArtwork = artwork.takeUnless { mysterySong }
 
         // 1. Background
         when (background) {
             LyricsCardBackground.Artwork -> {
-                if (artwork != null) {
-                    val blurred = fastBlur(artwork)
+                if (effectiveArtwork != null) {
+                    val blurred = fastBlur(effectiveArtwork)
                     drawCenterCrop(canvas, blurred, w, h)
                     blurred.recycle()
                     val scrim = Paint().apply {
@@ -576,49 +591,74 @@ private object LyricsCardRenderer {
         val pad = if (shape == LyricsCardShape.Wide) 110f else 88f
         val contentW = (w - pad * 2f).roundToInt().coerceAtLeast(120)
 
-        // 2. Top Track Header (cover + title + artist)
+        // 2. Top Track Header (cover + title + artist, or Mystery Song badge)
         val artSize = if (shape == LyricsCardShape.Story) 136f else 116f
         val headerY = pad
-        val artRect = RectF(pad, headerY, pad + artSize, headerY + artSize)
-        if (artwork != null) {
-            val save = canvas.save()
-            val clipPath = Path().apply { addRoundRect(artRect, 24f, 24f, Path.Direction.CW) }
-            canvas.clipPath(clipPath)
-            canvas.drawBitmap(artwork, null, artRect, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
-            canvas.restoreToCount(save)
+        if (mysterySong) {
+            val pillFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = if (isLight) AndroidColor.argb(24, 20, 22, 28) else AndroidColor.argb(42, 255, 255, 255)
+            }
+            val pillBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 2f
+                color = if (isLight) AndroidColor.argb(55, 20, 22, 28) else AndroidColor.argb(85, 255, 255, 255)
+            }
+            val labelPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = primaryTextColor
+                this.textSize = 30f
+                letterSpacing = 0.14f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            }
+            val label = "?  MYSTERY SONG"
+            val labelW = labelPaint.measureText(label)
+            val pillRect = RectF(pad, headerY + 12f, pad + labelW + 56f, headerY + 86f)
+            canvas.drawRoundRect(pillRect, 37f, 37f, pillFill)
+            canvas.drawRoundRect(pillRect, 37f, 37f, pillBorder)
+            val fm = labelPaint.fontMetrics
+            val baseline = pillRect.centerY() - (fm.ascent + fm.descent) / 2f
+            canvas.drawText(label, pillRect.left + 28f, baseline, labelPaint)
         } else {
-            val placeholder = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colors.accent }
-            canvas.drawRoundRect(artRect, 24f, 24f, placeholder)
-        }
+            val artRect = RectF(pad, headerY, pad + artSize, headerY + artSize)
+            if (effectiveArtwork != null) {
+                val save = canvas.save()
+                val clipPath = Path().apply { addRoundRect(artRect, 24f, 24f, Path.Direction.CW) }
+                canvas.clipPath(clipPath)
+                canvas.drawBitmap(effectiveArtwork, null, artRect, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+                canvas.restoreToCount(save)
+            } else {
+                val placeholder = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colors.accent }
+                canvas.drawRoundRect(artRect, 24f, 24f, placeholder)
+            }
 
-        val metaX = pad + artSize + 28f
-        val metaMaxW = (w - pad - metaX).roundToInt().coerceAtLeast(100)
-        val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = primaryTextColor
-            this.textSize = 40f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            val metaX = pad + artSize + 28f
+            val metaMaxW = (w - pad - metaX).roundToInt().coerceAtLeast(100)
+            val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = primaryTextColor
+                this.textSize = 40f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            }
+            val artistPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = secondaryTextColor
+                this.textSize = 32f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
+            }
+            val titleLayout = StaticLayout.Builder.obtain(title, 0, title.length, titlePaint, metaMaxW)
+                .setMaxLines(1)
+                .setEllipsize(android.text.TextUtils.TruncateAt.END)
+                .build()
+            val artistLayout = StaticLayout.Builder.obtain(artist, 0, artist.length, artistPaint, metaMaxW)
+                .setMaxLines(1)
+                .setEllipsize(android.text.TextUtils.TruncateAt.END)
+                .build()
+            val metaTotalH = titleLayout.height + 8f + artistLayout.height
+            val metaY = headerY + (artSize - metaTotalH) / 2f
+            canvas.save()
+            canvas.translate(metaX, metaY)
+            titleLayout.draw(canvas)
+            canvas.translate(0f, titleLayout.height + 8f)
+            artistLayout.draw(canvas)
+            canvas.restore()
         }
-        val artistPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = secondaryTextColor
-            this.textSize = 32f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-        }
-        val titleLayout = StaticLayout.Builder.obtain(title, 0, title.length, titlePaint, metaMaxW)
-            .setMaxLines(1)
-            .setEllipsize(android.text.TextUtils.TruncateAt.END)
-            .build()
-        val artistLayout = StaticLayout.Builder.obtain(artist, 0, artist.length, artistPaint, metaMaxW)
-            .setMaxLines(1)
-            .setEllipsize(android.text.TextUtils.TruncateAt.END)
-            .build()
-        val metaTotalH = titleLayout.height + 8f + artistLayout.height
-        val metaY = headerY + (artSize - metaTotalH) / 2f
-        canvas.save()
-        canvas.translate(metaX, metaY)
-        titleLayout.draw(canvas)
-        canvas.translate(0f, titleLayout.height + 8f)
-        artistLayout.draw(canvas)
-        canvas.restore()
 
         // 3. Lyrics quote body (vertically centered in middle area)
         val totalChars = lines.sumOf { it.length }

@@ -9,10 +9,14 @@ import com.luc4n3x.levyra.data.ReleaseRadarWorker
 import com.luc4n3x.levyra.data.artistQueueTail
 import com.luc4n3x.levyra.data.mergeArtistSongs
 import com.luc4n3x.levyra.data.runCatchingPreservingCancellation
+import com.luc4n3x.levyra.data.locallibrary.downloadArtworkModel
 import com.luc4n3x.levyra.domain.ArtistBiography
 import com.luc4n3x.levyra.domain.ArtistProfile
+import com.luc4n3x.levyra.domain.ArtistRelease
 import com.luc4n3x.levyra.domain.ChartsCatalog
+import com.luc4n3x.levyra.domain.DownloadedTrack
 import com.luc4n3x.levyra.domain.FollowedArtist
+import com.luc4n3x.levyra.domain.ReleaseType
 import com.luc4n3x.levyra.domain.Track
 import com.luc4n3x.levyra.player.queue.PersistentQueueEngine
 import kotlinx.coroutines.CancellationException
@@ -66,7 +70,22 @@ internal class ArtistProfileController(
         refreshArtistMotion(profile, keepCurrent)
 
     fun load(clean: String, normalizedBrowseId: String, artworkHint: String, requestedArtistListStateKey: String) {
-        val placeholder = artistPlaceholder(normalizedBrowseId, clean, artworkHint)
+        val currentSnapshot = uiState.value
+        val accent = artistRepository.accentFor(normalizedBrowseId, clean)
+        val localProfile = if (currentSnapshot.localMode) {
+            buildLocalArtistProfile(
+                artistName = clean,
+                browseId = normalizedBrowseId,
+                artworkHint = artworkHint,
+                localSongs = currentSnapshot.localLibrary.catalog.songs,
+                downloads = currentSnapshot.downloads,
+                accentStart = accent.first,
+                accentEnd = accent.second
+            )
+        } else {
+            null
+        }
+        val placeholder = localProfile ?: artistPlaceholder(normalizedBrowseId, clean, artworkHint)
         artistPlaceholder = placeholder
         uiState.update { current ->
             val sameProfile = current.artistProfile?.let { profile ->
@@ -76,12 +95,17 @@ internal class ArtistProfileController(
                     profile.name.equals(clean, ignoreCase = true)
                 }
             } == true
+            val initialProfile = when {
+                localProfile != null -> localProfile
+                sameProfile && current.artistProfile?.hasBio == true -> current.artistProfile
+                else -> placeholder
+            }
             current.copy(
                 showAlbum = false,
                 showArtist = true,
-                artistLoading = true,
+                artistLoading = localProfile == null,
                 artistError = null,
-                artistProfile = current.artistProfile?.takeIf { sameProfile && it.hasBio } ?: placeholder,
+                artistProfile = initialProfile,
                 artistMotionArtwork = current.artistMotionArtwork.takeIf { sameProfile },
                 artistListStateKey = requestedArtistListStateKey,
                 artistRequestName = clean,
@@ -121,34 +145,47 @@ internal class ArtistProfileController(
                 if (!isActive) return@coroutineScope
                 val spotifyPortrait = spotifyPortraitDeferred.completedOrNull()
                     ?: withTimeoutOrNull(2_000L) { spotifyPortraitDeferred.await() }.orEmpty()
-                val profile = rawProfile?.let { loaded ->
-                    if (spotifyPortrait.isNotBlank()) {
-                        loaded.copy(thumbnailUrl = spotifyPortrait, bannerUrl = spotifyPortrait)
+                val profile = when {
+                    rawProfile != null && localProfile != null -> mergeLocalAndRemoteArtistProfile(
+                        localProfile = localProfile,
+                        remoteProfile = rawProfile,
+                        spotifyPortrait = spotifyPortrait
+                    )
+                    rawProfile != null -> if (spotifyPortrait.isNotBlank()) {
+                        rawProfile.copy(thumbnailUrl = spotifyPortrait, bannerUrl = spotifyPortrait)
                     } else {
-                        loaded
+                        rawProfile
                     }
-                } ?: run {
-                    // Fallback to local library songs + Spotify portrait if remote artist page failed
-                    val localByArtist = uiState.value.localLibrary.catalog.songs.filter { track ->
-                        track.artist.contains(clean, ignoreCase = true)
+                    localProfile != null -> if (spotifyPortrait.isNotBlank()) {
+                        localProfile.copy(thumbnailUrl = spotifyPortrait, bannerUrl = spotifyPortrait)
+                    } else {
+                        localProfile
                     }
-                    if (localByArtist.isNotEmpty() || spotifyPortrait.isNotBlank()) {
-                        val art = spotifyPortrait.ifBlank { localByArtist.firstOrNull()?.thumbnailUrl.orEmpty() }
-                        ArtistProfile(
+                    else -> {
+                        val fallbackLocal = buildLocalArtistProfile(
+                            artistName = clean,
                             browseId = normalizedBrowseId,
-                            name = clean,
-                            subscribers = "Spotify",
-                            monthlyListeners = "",
-                            thumbnailUrl = art,
-                            bannerUrl = art,
-                            topSongs = localByArtist,
-                            albums = emptyList(),
-                            singles = emptyList(),
+                            artworkHint = spotifyPortrait.ifBlank { artworkHint },
+                            localSongs = uiState.value.localLibrary.catalog.songs,
+                            downloads = uiState.value.downloads,
                             accentStart = 0xFF1DB954.toInt(),
                             accentEnd = 0xFF121212.toInt()
                         )
-                    } else {
-                        null
+                        fallbackLocal ?: spotifyPortrait.takeIf { it.isNotBlank() }?.let { art ->
+                            ArtistProfile(
+                                browseId = normalizedBrowseId,
+                                name = clean,
+                                subscribers = "Spotify",
+                                monthlyListeners = "",
+                                thumbnailUrl = art,
+                                bannerUrl = art,
+                                topSongs = emptyList(),
+                                albums = emptyList(),
+                                singles = emptyList(),
+                                accentStart = 0xFF1DB954.toInt(),
+                                accentEnd = 0xFF121212.toInt()
+                            )
+                        }
                     }
                 }
                 if (profile == null) {
@@ -167,8 +204,11 @@ internal class ArtistProfileController(
                     ?: withTimeoutOrNull(ARTIST_INITIAL_BIOGRAPHY_WAIT_MS) { biographyDeferred.await() }
                 val initialProfile = listOfNotNull(initialBiography, appleBiographyDeferred.completedOrNull())
                     .fold(profile, artistRepository::mergeBiography)
-                uiState.update {
-                    it.copy(
+                uiState.update { current ->
+                    if (!current.showArtist || current.artistListStateKey != requestedArtistListStateKey) {
+                        return@update current
+                    }
+                    current.copy(
                         artistLoading = false,
                         artistError = null,
                         artistProfile = initialProfile
@@ -354,9 +394,139 @@ internal class ArtistProfileController(
 }
 
 internal fun sameArtistProfile(left: ArtistProfile, right: ArtistProfile): Boolean {
-    return if (right.browseId.isNotBlank()) {
+    return if (left.browseId.isNotBlank() && right.browseId.isNotBlank()) {
         left.browseId.equals(right.browseId, ignoreCase = true)
     } else {
         left.name.equals(right.name, ignoreCase = true)
     }
+}
+
+private val ARTIST_SPLIT_REGEX = Regex("\\s*(?:,|&|/|;|\\bx\\b|\\bfeat\\.?\\b|\\bft\\.?\\b|\\bwith\\b)\\s*", RegexOption.IGNORE_CASE)
+
+internal fun artistMatchesName(trackArtist: String, targetArtist: String): Boolean {
+    val cleanTarget = targetArtist.trim()
+    val cleanTrackArtist = trackArtist.trim()
+    if (cleanTarget.isEmpty() || cleanTrackArtist.isEmpty()) return false
+    if (cleanTrackArtist.equals(cleanTarget, ignoreCase = true)) return true
+    val tokens = cleanTrackArtist.split(ARTIST_SPLIT_REGEX).map { it.trim() }.filter { it.isNotEmpty() }
+    if (tokens.any { it.equals(cleanTarget, ignoreCase = true) }) return true
+    return cleanTrackArtist.contains(cleanTarget, ignoreCase = true)
+}
+
+internal fun buildLocalArtistProfile(
+    artistName: String,
+    browseId: String,
+    artworkHint: String,
+    localSongs: List<Track>,
+    downloads: List<DownloadedTrack>,
+    accentStart: Int,
+    accentEnd: Int
+): ArtistProfile? {
+    val clean = artistName.trim()
+    if (clean.isEmpty()) return null
+    val seenKeys = LinkedHashSet<String>()
+    val matchedTracks = ArrayList<Track>()
+    fun addUnique(track: Track) {
+        val key = track.title.trim().lowercase() + "|" + track.album.trim().lowercase()
+        if (seenKeys.add(key)) {
+            matchedTracks += track
+        }
+    }
+    localSongs.forEach { track ->
+        if (artistMatchesName(track.artist, clean)) addUnique(track)
+    }
+    downloads.forEach { download ->
+        if (download.uri.isNotBlank() && artistMatchesName(download.artist, clean)) {
+            addUnique(
+                Track(
+                    id = download.trackId.ifBlank { "offline-${download.id}" },
+                    title = download.title,
+                    artist = download.artist,
+                    album = download.album,
+                    durationMs = download.durationMs,
+                    streamUrl = download.uri,
+                    videoUrl = "",
+                    thumbnailUrl = downloadArtworkModel(download.uri, download.artworkUrl),
+                    largeThumbnailUrl = "",
+                    source = "Offline",
+                    moodTags = emptySet(),
+                    energy = 0,
+                    vocal = 0,
+                    replayScore = 0,
+                    cacheScore = 0,
+                    accentStart = accentStart,
+                    accentEnd = accentEnd
+                )
+            )
+        }
+    }
+    if (matchedTracks.isEmpty()) return null
+    val albums = matchedTracks
+        .filter { it.album.isNotBlank() }
+        .groupBy { it.album.trim().lowercase() }
+        .values
+        .map { tracksInAlbum ->
+            val first = tracksInAlbum.first()
+            ArtistRelease(
+                browseId = "",
+                title = first.album.trim(),
+                subtitle = clean,
+                thumbnailUrl = tracksInAlbum.firstOrNull { it.thumbnailUrl.isNotBlank() }?.thumbnailUrl.orEmpty(),
+                year = "",
+                releaseType = ReleaseType.Album
+            )
+        }
+    val art = artworkHint.trim().ifBlank {
+        matchedTracks.firstOrNull { it.thumbnailUrl.isNotBlank() }?.thumbnailUrl.orEmpty()
+    }
+    return ArtistProfile(
+        browseId = browseId,
+        name = clean,
+        subscribers = "",
+        monthlyListeners = "",
+        thumbnailUrl = art,
+        bannerUrl = art,
+        topSongs = matchedTracks,
+        albums = albums,
+        singles = emptyList(),
+        accentStart = accentStart,
+        accentEnd = accentEnd
+    )
+}
+
+internal fun mergeLocalAndRemoteArtistProfile(
+    localProfile: ArtistProfile,
+    remoteProfile: ArtistProfile,
+    spotifyPortrait: String = ""
+): ArtistProfile {
+    val mergedSongs = LinkedHashMap<String, Track>()
+    localProfile.topSongs.forEach { track ->
+        mergedSongs.putIfAbsent(track.title.trim().lowercase(), track)
+    }
+    remoteProfile.topSongs.forEach { track ->
+        mergedSongs.putIfAbsent(track.title.trim().lowercase(), track)
+    }
+    val mergedAlbums = LinkedHashMap<String, ArtistRelease>()
+    localProfile.albums.forEach { release ->
+        mergedAlbums.putIfAbsent(release.title.trim().lowercase(), release)
+    }
+    remoteProfile.albums.forEach { release ->
+        val key = release.title.trim().lowercase()
+        val existing = mergedAlbums[key]
+        if (existing == null || (existing.browseId.isBlank() && release.browseId.isNotBlank())) {
+            mergedAlbums[key] = release
+        }
+    }
+    val portrait = spotifyPortrait.trim().ifBlank {
+        remoteProfile.thumbnailUrl.ifBlank { localProfile.thumbnailUrl }
+    }
+    val banner = spotifyPortrait.trim().ifBlank {
+        remoteProfile.bannerUrl.ifBlank { localProfile.bannerUrl }
+    }
+    return remoteProfile.copy(
+        thumbnailUrl = portrait,
+        bannerUrl = banner,
+        topSongs = mergedSongs.values.toList(),
+        albums = mergedAlbums.values.toList()
+    )
 }
