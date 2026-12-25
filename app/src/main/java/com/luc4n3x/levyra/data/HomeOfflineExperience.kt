@@ -6,17 +6,32 @@ import com.luc4n3x.levyra.domain.Playlist
 import com.luc4n3x.levyra.domain.Track
 
 internal object HomeOfflinePolicy {
-    fun shouldAttemptRemoteRefresh(deviceOffline: Boolean): Boolean = !deviceOffline
+    fun shouldAttemptRemoteRefresh(deviceOffline: Boolean, localMode: Boolean = false): Boolean =
+        !(deviceOffline || localMode)
 
-    fun remoteLoading(requested: Boolean, deviceOffline: Boolean): Boolean = requested && !deviceOffline
+    fun remoteLoading(requested: Boolean, deviceOffline: Boolean, localMode: Boolean = false): Boolean =
+        requested && !(deviceOffline || localMode)
 
-    fun showOfflineHome(deviceOffline: Boolean): Boolean = deviceOffline
+    fun showOfflineHome(deviceOffline: Boolean, localMode: Boolean = false): Boolean =
+        deviceOffline || localMode
 
-    fun shouldRecoverOnReconnect(previousOffline: Boolean, deviceOffline: Boolean): Boolean =
-        previousOffline && !deviceOffline
+    fun shouldRecoverOnReconnect(
+        previousOffline: Boolean,
+        deviceOffline: Boolean,
+        localMode: Boolean = false
+    ): Boolean = previousOffline && !deviceOffline && !localMode
 
-    fun homeErrorAfterRemoteFailure(deviceOffline: Boolean, fallback: String): String? =
-        if (deviceOffline) null else fallback
+    fun shouldRefreshOnLocalModeDisabled(
+        previousLocalMode: Boolean,
+        localMode: Boolean,
+        deviceOffline: Boolean
+    ): Boolean = previousLocalMode && !localMode && !deviceOffline
+
+    fun homeErrorAfterRemoteFailure(
+        deviceOffline: Boolean,
+        fallback: String,
+        localMode: Boolean = false
+    ): String? = if (deviceOffline || localMode) null else fallback
 }
 
 @Immutable
@@ -24,10 +39,12 @@ internal data class HomeOfflineContent(
     val downloads: List<Track> = emptyList(),
     val playlists: List<Playlist> = emptyList(),
     val favorites: List<Track> = emptyList(),
-    val recentlyPlayed: List<Track> = emptyList()
+    val recentlyPlayed: List<Track> = emptyList(),
+    val localTracks: List<Track> = emptyList()
 ) {
     val isEmpty: Boolean
-        get() = downloads.isEmpty() &&
+        get() = localTracks.isEmpty() &&
+            downloads.isEmpty() &&
             playlists.isEmpty() &&
             favorites.isEmpty() &&
             recentlyPlayed.isEmpty()
@@ -43,36 +60,94 @@ internal object HomeOfflineContentBuilder {
 
     fun build(
         deviceOffline: Boolean,
+        localMode: Boolean = false,
+        localSongs: List<Track> = emptyList(),
         downloads: List<DownloadedTrack>,
         playlists: List<Playlist>,
         favorites: List<Track>,
         recentListens: List<Track>,
         artworkPool: List<Track>
     ): HomeOfflineContent {
-        if (!deviceOffline) return HomeOfflineContent.Empty
+        if (!deviceOffline && !localMode) return HomeOfflineContent.Empty
         val playableDownloads = downloads.filter { it.uri.isNotBlank() }
         val artworkByIdentity = buildArtworkIndex(artworkPool)
-        val offlineTracks = playableDownloads
-            .map { download -> download.toOfflineTrack(artworkByIdentity) }
+        if (!localMode) {
+            val offlineTracks = playableDownloads
+                .map { download -> download.toOfflineTrack(artworkByIdentity) }
+                .distinctBy(::offlineIdentity)
+                .take(SHELF_LIMIT)
+            val downloadedIdentities = playableDownloads
+                .map { download -> trackIdentity(download.title, download.artist) }
+                .filter(String::isNotBlank)
+                .toSet()
+            val downloadedIds = playableDownloads
+                .map { download -> download.trackId.trim() }
+                .filter(String::isNotBlank)
+                .toSet()
+            val offlinePlaylists = playlists
+                .filterNot { it.hidden }
+                .filter { playlist -> playlist.tracks.any { track -> track.isAvailableOffline(downloadedIds, downloadedIdentities) } }
+                .take(PLAYLIST_LIMIT)
+            return HomeOfflineContent(
+                downloads = offlineTracks,
+                playlists = offlinePlaylists,
+                favorites = favorites.distinctBy(::offlineIdentity).take(SHELF_LIMIT),
+                recentlyPlayed = recentListens.distinctBy(::offlineIdentity).take(SHELF_LIMIT)
+            )
+        }
+
+        val playableLocalSongs = localSongs.filter { it.streamUrl.isNotBlank() }
+        val uniqueLocalTracks = playableLocalSongs.distinctBy(::offlineIdentity)
+        val localTrackIdentities = uniqueLocalTracks.map(::offlineIdentity).toSet()
+        val allOfflineDownloads = playableDownloads.map { download -> download.toOfflineTrack(artworkByIdentity) }
+        val offlineDownloadTracks = allOfflineDownloads
+            .distinctBy(::offlineIdentity)
+            .filterNot { track -> offlineIdentity(track) in localTrackIdentities }
+            .take(SHELF_LIMIT)
+        val localPlayableById = LinkedHashMap<String, Track>()
+        val localPlayableByIdentity = LinkedHashMap<String, Track>()
+        (playableLocalSongs + allOfflineDownloads).forEach { track ->
+            val id = track.id.trim()
+            if (id.isNotEmpty()) localPlayableById.putIfAbsent(id, track)
+            val identity = trackIdentity(track.title, track.artist)
+            if (identity.isNotEmpty()) localPlayableByIdentity.putIfAbsent(identity, track)
+        }
+        val localPlaylists = playlists
+            .filterNot { it.hidden }
+            .filter { playlist -> playlist.tracks.any { track -> track.resolveLocalPlayable(localPlayableById, localPlayableByIdentity) != null } }
+            .take(PLAYLIST_LIMIT)
+        val localFavorites = favorites
+            .mapNotNull { track -> track.resolveLocalPlayable(localPlayableById, localPlayableByIdentity) }
             .distinctBy(::offlineIdentity)
             .take(SHELF_LIMIT)
-        val downloadedIdentities = playableDownloads
-            .map { download -> trackIdentity(download.title, download.artist) }
-            .filter(String::isNotBlank)
-            .toSet()
-        val downloadedIds = playableDownloads
-            .map { download -> download.trackId.trim() }
-            .filter(String::isNotBlank)
-            .toSet()
-        val offlinePlaylists = playlists
-            .filterNot { it.hidden }
-            .filter { playlist -> playlist.tracks.any { track -> track.isAvailableOffline(downloadedIds, downloadedIdentities) } }
-            .take(PLAYLIST_LIMIT)
+        val localRecents = recentListens
+            .mapNotNull { track -> track.resolveLocalPlayable(localPlayableById, localPlayableByIdentity) }
+            .distinctBy(::offlineIdentity)
+            .take(SHELF_LIMIT)
         return HomeOfflineContent(
-            downloads = offlineTracks,
-            playlists = offlinePlaylists,
-            favorites = favorites.distinctBy(::offlineIdentity).take(SHELF_LIMIT),
-            recentlyPlayed = recentListens.distinctBy(::offlineIdentity).take(SHELF_LIMIT)
+            downloads = offlineDownloadTracks,
+            playlists = localPlaylists,
+            favorites = localFavorites,
+            recentlyPlayed = localRecents,
+            localTracks = uniqueLocalTracks.take(SHELF_LIMIT)
+        )
+    }
+
+    private fun Track.resolveLocalPlayable(
+        playableById: Map<String, Track>,
+        playableByIdentity: Map<String, Track>
+    ): Track? {
+        val match = id.trim().takeIf(String::isNotEmpty)?.let(playableById::get)
+            ?: trackIdentity(title, artist).takeIf(String::isNotEmpty)?.let(playableByIdentity::get)
+            ?: return null
+        if (streamUrl.isNotBlank() && (streamUrl.startsWith("content://") || streamUrl.startsWith("file://") || streamUrl.startsWith("/"))) {
+            return this
+        }
+        return copy(
+            streamUrl = match.streamUrl,
+            videoUrl = "",
+            thumbnailUrl = thumbnailUrl.ifBlank { match.thumbnailUrl },
+            largeThumbnailUrl = largeThumbnailUrl.ifBlank { match.largeThumbnailUrl }
         )
     }
 

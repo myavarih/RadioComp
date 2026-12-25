@@ -55,14 +55,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.luc4n3x.levyra.desktop.app.state.DesktopLocalHomeBuilder
+import com.luc4n3x.levyra.desktop.app.state.DesktopLocalHomeContent
 import com.luc4n3x.levyra.desktop.app.state.DiscoverUiState
 import com.luc4n3x.levyra.desktop.app.state.SoundtrackUiState
+import com.luc4n3x.levyra.desktop.app.state.desktopLocalHomeEmptyState
+import com.luc4n3x.levyra.desktop.app.state.filterSpeedDialForLocalMode
+import com.luc4n3x.levyra.desktop.app.state.shouldShowDesktopHomeGenreChips
+import com.luc4n3x.levyra.desktop.app.state.shouldShowDesktopHomeRemoteShelves
 import com.luc4n3x.levyra.desktop.app.state.soundtrackPrimaryArtist
 import com.luc4n3x.levyra.desktop.app.ui.components.CookieShape
 import com.luc4n3x.levyra.desktop.app.ui.components.SunnyShape
 import com.luc4n3x.levyra.desktop.app.ui.components.levyraMarquee
 import com.luc4n3x.levyra.desktop.app.ui.components.CollectionCard
 import com.luc4n3x.levyra.desktop.app.ui.components.Artwork
+import com.luc4n3x.levyra.desktop.app.ui.components.LocalDownloadActions
 import com.luc4n3x.levyra.desktop.app.ui.components.collectIsHoveredOrFocusedAsState
 import com.luc4n3x.levyra.desktop.app.ui.components.hoverLift
 import com.luc4n3x.levyra.desktop.app.ui.components.animateHoverLift
@@ -81,6 +88,7 @@ import com.luc4n3x.levyra.ui.i18n.HomeSectionSubtitles
 import com.luc4n3x.levyra.desktop.app.state.DailyPick
 import com.luc4n3x.levyra.desktop.app.ui.i18n.LocalStrings
 import com.luc4n3x.levyra.desktop.app.ui.icons.LevyraIcons
+import com.luc4n3x.levyra.desktop.app.ui.icons.OfflineIcons
 import com.luc4n3x.levyra.desktop.app.ui.theme.ArtworkPalette
 import com.luc4n3x.levyra.desktop.app.ui.theme.LevyraBrand
 import com.luc4n3x.levyra.desktop.core.catalog.artistCreditMatches
@@ -125,7 +133,13 @@ fun HomeScreen(
     onOpenForYou: () -> Unit,
     onOpenCollection: (com.luc4n3x.levyra.desktop.core.model.CollectionRef) -> Unit,
     onOpenTracks: (com.luc4n3x.levyra.desktop.core.model.CollectionRef, List<Track>) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    localMode: Boolean = false,
+    onToggleLocalMode: () -> Unit = {},
+    localTracks: List<Track> = emptyList(),
+    downloadedTracks: List<Track> = emptyList(),
+    onOpenPlaylist: (String) -> Unit = {},
+    onAddLocalFolder: () -> Unit = {}
 ) {
     if (com.luc4n3x.levyra.desktop.app.ui.theme.LocalIsAtelier.current) {
         com.luc4n3x.levyra.desktop.app.ui.atelier.AtelierHomeScreen(
@@ -137,7 +151,13 @@ fun HomeScreen(
             onOpenDiscover = onOpenDiscover,
             onOpenMoods = onOpenMoods,
             onOpenForYou = onOpenForYou,
-            modifier = modifier
+            modifier = modifier,
+            localMode = localMode,
+            onToggleLocalMode = onToggleLocalMode,
+            localTracks = localTracks,
+            downloadedTracks = downloadedTracks,
+            onOpenPlaylist = onOpenPlaylist,
+            onAddLocalFolder = onAddLocalFolder
         )
         return
     }
@@ -182,11 +202,51 @@ fun HomeScreen(
             .distinctBy { it.lowercase() }
             .take(ARTIST_LIMIT)
     }
-    LaunchedEffect(trendingArtists) {
-        if (trendingArtists.isNotEmpty()) {
+    LaunchedEffect(trendingArtists, localMode) {
+        if (!localMode && trendingArtists.isNotEmpty()) {
             onRequestPortraits(trendingArtists)
             onRequestListeners(trendingArtists)
         }
+    }
+
+    val localHome by produceState(
+        initialValue = DesktopLocalHomeContent.Empty,
+        localMode,
+        localTracks,
+        downloadedTracks,
+        library.playlists,
+        library.favorites,
+        historyTracks
+    ) {
+        value = if (!localMode) {
+            DesktopLocalHomeContent.Empty
+        } else {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                DesktopLocalHomeBuilder.build(
+                    localTracks = localTracks,
+                    downloads = downloadedTracks,
+                    playlists = library.playlists,
+                    favorites = library.favorites,
+                    recentlyPlayed = historyTracks
+                )
+            }
+        }
+    }
+    val localPlaylistIds = remember(localHome.playlists) {
+        localHome.playlists.mapTo(HashSet()) { it.id }
+    }
+    val visibleSpeedDial = remember(library.pinnedArtists, localMode, localPlaylistIds) {
+        filterSpeedDialForLocalMode(library.pinnedArtists, localMode, localPlaylistIds)
+    }
+    val localEmptyState = remember(localMode, localHome, strings) {
+        desktopLocalHomeEmptyState(
+            localMode = localMode,
+            content = localHome,
+            title = strings.localModeEmptyTitle,
+            subtitle = strings.localModeEmptySubtitle,
+            addFolderLabel = strings.localMusicAddFolder,
+            turnOffLabel = strings.localModeTurnOff
+        )
     }
 
     val homeListState = rememberLazyListState()
@@ -197,21 +257,80 @@ fun HomeScreen(
         verticalArrangement = Arrangement.spacedBy(HomeSectionStride),
         state = homeListState
     ) {
+        if (localMode) {
+            item(key = "local-mode-header") {
+                Column(
+                    modifier = Modifier.padding(top = 22.dp),
+                    verticalArrangement = Arrangement.spacedBy(18.dp)
+                ) {
+                    HomeTopBar(
+                        moodLabel = "",
+                        podcastLabel = "",
+                        localMode = true,
+                        localModeLabel = strings.localModeChipLabel,
+                        onToggleLocalMode = onToggleLocalMode,
+                        onOpenMoods = onOpenMoods,
+                        onOpenPodcast = onOpenPodcast
+                    )
+                    LocalModeHomeBanner(
+                        title = strings.localModeTitle,
+                        message = strings.localModeHomeMessage,
+                        turnOffLabel = strings.localModeTurnOff,
+                        onTurnOff = onToggleLocalMode
+                    )
+                }
+            }
+
+            if (visibleSpeedDial.isNotEmpty()) {
+                item(key = "home-pinned-artists") {
+                    Column(verticalArrangement = Arrangement.spacedBy(HomeHeaderGap)) {
+                        ExpressiveSectionHeader(LevyraIcons.Disc, SectionTints.Lavender, shared.speedDialCopy().title)
+                        ShelfRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            items(visibleSpeedDial, key = { it.id }) { pin ->
+                                CollectionCard(pin, onClick = { onOpenPlaylist(pin.id) }, modifier = Modifier.width(152.dp))
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (localEmptyState != null) {
+                item(key = "local-mode-empty") {
+                    LocalModeEmptyStateCard(
+                        title = localEmptyState.title,
+                        subtitle = localEmptyState.subtitle,
+                        addFolderLabel = localEmptyState.addFolderLabel,
+                        turnOffLabel = localEmptyState.turnOffLabel,
+                        onAddFolder = onAddLocalFolder,
+                        onTurnOff = onToggleLocalMode
+                    )
+                }
+            } else {
+                localModeHomeShelves(
+                    content = localHome,
+                    strings = strings,
+                    actions = actions,
+                    onOpenPlaylist = onOpenPlaylist
+                )
+            }
+            return@ScrollableColumn
+        }
+
         item(key = HOME_HERO_KEY) {
             Box(Modifier.heroScrollAway(homeListState, HOME_HERO_KEY)) {
                 HomeSoundtrack(
                     soundtrack, quickPicks, library.excludedArtists, currentTrack, isPlaying, displayName,
-                    actions, onTogglePlayback, onOpenMoods, onOpenPodcast
+                    actions, onTogglePlayback, onOpenMoods, onOpenPodcast, localMode, onToggleLocalMode
                 )
             }
         }
 
-        if (library.pinnedArtists.isNotEmpty()) {
+        if (visibleSpeedDial.isNotEmpty()) {
             item(key = "home-pinned-artists") {
                 Column(verticalArrangement = Arrangement.spacedBy(HomeHeaderGap)) {
                     ExpressiveSectionHeader(LevyraIcons.Disc, SectionTints.Lavender, shared.speedDialCopy().title)
                     ShelfRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        items(library.pinnedArtists, key = { it.id }) { artist ->
+                        items(visibleSpeedDial, key = { it.id }) { artist ->
                             CollectionCard(artist, onClick = { onOpenCollection(artist) }, modifier = Modifier.width(152.dp))
                         }
                     }
@@ -295,7 +414,9 @@ fun HomeScreen(
             }
         }
 
-        homeCatalogSections(discover, feed, actions, artistPortraits, artistListeners, trendingArtists, code, strings, shared, subtitles, onOpenArtist, onOpenDiscover, onOpenNewReleases, onOpenTracks)
+        if (shouldShowDesktopHomeRemoteShelves(localMode)) {
+            homeCatalogSections(discover, feed, actions, artistPortraits, artistListeners, trendingArtists, code, strings, shared, subtitles, onOpenArtist, onOpenDiscover, onOpenNewReleases, onOpenTracks)
+        }
     }
     }
 }
@@ -315,7 +436,9 @@ private fun HomeSoundtrack(
     actions: TrackActions,
     onTogglePlayback: () -> Unit,
     onOpenMoods: () -> Unit,
-    onOpenPodcast: () -> Unit
+    onOpenPodcast: () -> Unit,
+    localMode: Boolean,
+    onToggleLocalMode: () -> Unit
 ) {
     val strings = LocalStrings.current
     val code = strings.languageCode
@@ -361,6 +484,9 @@ private fun HomeSoundtrack(
         HomeTopBar(
             moodLabel = remember(code) { exploreLocalizationEntries(code).values.firstOrNull().orEmpty() },
             podcastLabel = remember(code) { com.luc4n3x.levyra.ui.i18n.podcastCopy(code).title },
+            localMode = localMode,
+            localModeLabel = strings.localModeChipLabel,
+            onToggleLocalMode = onToggleLocalMode,
             onOpenMoods = onOpenMoods,
             onOpenPodcast = onOpenPodcast,
             modifier = Modifier.padding(start = Gutter, top = 22.dp)
@@ -411,7 +537,16 @@ private fun LazyListScope.dailyDiscovery(
 }
 
 @Composable
-private fun HomeTopBar(moodLabel: String, podcastLabel: String, onOpenMoods: () -> Unit, onOpenPodcast: () -> Unit, modifier: Modifier = Modifier) {
+private fun HomeTopBar(
+    moodLabel: String,
+    podcastLabel: String,
+    localMode: Boolean,
+    localModeLabel: String,
+    onToggleLocalMode: () -> Unit,
+    onOpenMoods: () -> Unit,
+    onOpenPodcast: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(
             Modifier
@@ -426,8 +561,92 @@ private fun HomeTopBar(moodLabel: String, podcastLabel: String, onOpenMoods: () 
                 scaleY = 1.18f
             })
         }
-        HomeChip(LevyraIcons.Radio, podcastLabel, onOpenPodcast)
-        HomeChip(LevyraIcons.Chart, moodLabel, onOpenMoods)
+        if (shouldShowDesktopHomeGenreChips(localMode)) {
+            HomeChip(LevyraIcons.Radio, podcastLabel, onOpenPodcast)
+            HomeChip(LevyraIcons.Chart, moodLabel, onOpenMoods)
+        }
+        HomeLocalModeChip(
+            enabled = localMode,
+            label = localModeLabel,
+            onToggle = onToggleLocalMode
+        )
+    }
+}
+
+private fun LazyListScope.localModeHomeShelves(
+    content: DesktopLocalHomeContent,
+    strings: com.luc4n3x.levyra.desktop.app.ui.i18n.LevyraStrings,
+    actions: TrackActions,
+    onOpenPlaylist: (String) -> Unit
+) {
+    if (content.localTracks.isNotEmpty()) {
+        item(key = "local-songs") {
+            CompositionLocalProvider(LocalDownloadActions provides null) {
+                Column(verticalArrangement = Arrangement.spacedBy(HomeHeaderGap)) {
+                    ExpressiveSectionHeader(OfflineIcons.Folder, SectionTints.Mint, strings.localMusic) {
+                        SectionPlayButton(strings.playAll) { actions.onPlay(content.localTracks, 0) }
+                    }
+                    TrackColumns(content.localTracks, actions, ranked = false)
+                }
+            }
+        }
+    }
+    if (content.downloads.isNotEmpty()) {
+        item(key = "local-downloads") {
+            CompositionLocalProvider(LocalDownloadActions provides null) {
+                Column(verticalArrangement = Arrangement.spacedBy(HomeHeaderGap)) {
+                    ExpressiveSectionHeader(OfflineIcons.Download, SectionTints.Sky, strings.offlineHomeDownloads) {
+                        SectionPlayButton(strings.playAll) { actions.onPlay(content.downloads, 0) }
+                    }
+                    TrackColumns(content.downloads, actions, ranked = false)
+                }
+            }
+        }
+    }
+    if (content.playlists.isNotEmpty()) {
+        item(key = "local-playlists") {
+            Column(verticalArrangement = Arrangement.spacedBy(HomeHeaderGap)) {
+                ExpressiveSectionHeader(LevyraIcons.Playlist, SectionTints.Lavender, strings.offlineHomePlaylists)
+                ShelfRow(
+                    modifier = Modifier.horizontalShelfBleed(Gutter),
+                    contentPadding = PaddingValues(horizontal = Gutter),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    items(content.playlists, key = { "local-playlist-${it.id}" }) { playlist ->
+                        CuratedCard(
+                            title = playlist.name,
+                            subtitle = "${playlist.tracks.size} ${strings.playlistTracks}",
+                            artworkUrl = playlist.artworkUrl,
+                            onClick = { onOpenPlaylist(playlist.id) }
+                        )
+                    }
+                }
+            }
+        }
+    }
+    if (content.favorites.isNotEmpty()) {
+        item(key = "local-favorites") {
+            CompositionLocalProvider(LocalDownloadActions provides null) {
+                Column(verticalArrangement = Arrangement.spacedBy(HomeHeaderGap)) {
+                    ExpressiveSectionHeader(LevyraIcons.HeartFilled, SectionTints.Rose, strings.offlineHomeFavorites) {
+                        SectionPlayButton(strings.playAll) { actions.onPlay(content.favorites, 0) }
+                    }
+                    TrackColumns(content.favorites, actions, ranked = false)
+                }
+            }
+        }
+    }
+    if (content.recentlyPlayed.isNotEmpty()) {
+        item(key = "local-recents") {
+            CompositionLocalProvider(LocalDownloadActions provides null) {
+                Column(verticalArrangement = Arrangement.spacedBy(HomeHeaderGap)) {
+                    ExpressiveSectionHeader(OfflineIcons.History, SectionTints.Amber, strings.offlineHomeRecent) {
+                        SectionPlayButton(strings.playAll) { actions.onPlay(content.recentlyPlayed, 0) }
+                    }
+                    TrackColumns(content.recentlyPlayed, actions, ranked = false)
+                }
+            }
+        }
     }
 }
 

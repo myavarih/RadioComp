@@ -96,7 +96,8 @@ data class LocalLibraryUiState(
     val lastScanAt: Long = 0L,
     val message: String = "",
     val excludedFolders: Set<String> = emptySet(),
-    val catalog: LocalLibraryCatalog = LocalLibraryCatalog()
+    val catalog: LocalLibraryCatalog = LocalLibraryCatalog(),
+    val localMode: Boolean = false
 )
 
 @Immutable
@@ -370,7 +371,13 @@ data class LevyraUiState(
     val listeningRecapPeriod: ListeningRecapPeriod = ListeningRecapPeriod.Days30,
     val listeningRecap: ListeningRecapSummary = ListeningRecapSummary(period = ListeningRecapPeriod.Days30),
     val listeningRecapLoading: Boolean = false
-)
+) {
+    val localMode: Boolean
+        get() = localLibrary.localMode
+
+    fun withLocalMode(enabled: Boolean): LevyraUiState =
+        copy(localLibrary = localLibrary.copy(localMode = enabled))
+}
 
 data class MiniPlayerStudioState(
     val settings: com.luc4n3x.levyra.domain.LevyraMiniPlayerStudioSettings = com.luc4n3x.levyra.domain.LevyraMiniPlayerStudioSettings(),

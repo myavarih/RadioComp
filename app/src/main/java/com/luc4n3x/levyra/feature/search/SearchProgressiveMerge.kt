@@ -8,6 +8,7 @@ import com.luc4n3x.levyra.data.mergeSearchPlaylists
 import com.luc4n3x.levyra.data.mergeSearchSongs
 import com.luc4n3x.levyra.data.isSpotifySearchTrack
 import com.luc4n3x.levyra.data.richerSong
+import com.luc4n3x.levyra.data.searchSongIdentityKey
 import com.luc4n3x.levyra.data.spotify.SpotifyYouTubeMatcher
 import com.luc4n3x.levyra.domain.AlbumHit
 import com.luc4n3x.levyra.domain.ArtistHit
@@ -136,6 +137,23 @@ internal fun SearchSessionSnapshot.withSuggestionBundle(
         carriedOver = stillCarried,
         suggestions = mergeSearchQuerySuggestions(query, bundle.queries, searchEntityTextKeys(shownResults))
     )
+}
+
+internal fun prioritizeLocalSongsInSearchResults(
+    localMatches: List<LocalSearchMatch>,
+    results: SearchResults
+): SearchResults {
+    if (localMatches.isEmpty()) return results
+    val seen = HashSet<String>(localMatches.size + results.songs.size)
+    val songs = ArrayList<Track>(localMatches.size + results.songs.size)
+    fun appendUnique(track: Track) {
+        val key = searchSongIdentityKey(track)
+        if (key.isBlank() || seen.add(key)) songs += track
+    }
+    localMatches.forEach { appendUnique(it.track) }
+    results.songs.forEach(::appendUnique)
+    val topTrack = localMatches.firstOrNull { it.strong }?.track ?: results.topTrack
+    return results.copy(topTrack = topTrack, songs = songs)
 }
 
 internal fun SearchSessionSnapshot.withLocalMatches(matches: List<LocalSearchMatch>): SearchSessionSnapshot {

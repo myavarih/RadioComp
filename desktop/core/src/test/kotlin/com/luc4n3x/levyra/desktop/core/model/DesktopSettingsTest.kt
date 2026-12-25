@@ -227,4 +227,17 @@ class DesktopSettingsTest {
         assertTrue(restored.listEntranceOnlyFirst)
         assertEquals("default", DesktopSettings(listEntrance = "sparkle").sanitized().listEntrance)
     }
+
+    @Test
+    fun localModeDefaultsOffRoundTripsAndDecodesFalseForLegacyJson() {
+        val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+        assertFalse(DesktopSettings().localMode)
+        assertFalse(json.decodeFromString(DesktopSettings.serializer(), "{}").localMode)
+        val enabled = DesktopSettings(localMode = true)
+        val restored = json.decodeFromString(
+            DesktopSettings.serializer(),
+            json.encodeToString(DesktopSettings.serializer(), enabled)
+        )
+        assertTrue(restored.localMode)
+    }
 }

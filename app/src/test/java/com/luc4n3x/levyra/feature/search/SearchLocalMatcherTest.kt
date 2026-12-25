@@ -91,4 +91,25 @@ class SearchLocalMatcherTest {
         assertTrue(matchLocalSearchTracks("l", candidates).isEmpty())
         assertEquals(3, matchLocalSearchTracks("love", candidates, limit = 3).size)
     }
+
+    @Test
+    fun `local mode limit returns up to 24 matches`() {
+        val candidates = (1..30).map { index ->
+            LocalSearchCandidate(
+                searchTestTrack("local:$index", "Midnight Track $index", "Artist $index", durationMs = 120_000L + index),
+                LocalSearchAffinity.LOCAL_MEDIA
+            )
+        }
+
+        val matches = matchLocalSearchTracks(
+            query = "midnight",
+            candidates = candidates,
+            limit = LOCAL_MODE_SEARCH_RESULT_LIMIT
+        )
+
+        assertEquals(24, LOCAL_MODE_SEARCH_RESULT_LIMIT)
+        assertEquals(24, matches.size)
+        assertEquals("local:1", matches.first().track.id)
+        assertEquals("local:24", matches.last().track.id)
+    }
 }

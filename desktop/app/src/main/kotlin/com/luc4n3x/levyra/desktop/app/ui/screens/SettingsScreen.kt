@@ -91,6 +91,7 @@ fun SettingsScreen(
     onOpenDataFolder: () -> Unit,
     onRefreshAudioOutputDevices: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    onSetLocalMode: (Boolean) -> Unit = { enabled -> onUpdate { it.copy(localMode = enabled) } },
     onImportPhoneBackup: () -> Unit = {},
     youtubeMusicAccounts: DesktopYoutubeMusicAccounts? = null,
     browserCookieImport: BrowserCookieImport? = null,
@@ -151,7 +152,7 @@ fun SettingsScreen(
             }
         }
         item(key = "settings-primary-$page") {
-            Column(verticalArrangement = Arrangement.spacedBy(18.dp)) { SettingsPrimaryPages(page, strings, settings, dataDirectory, vlcStatus, appVersion, audioOutputDevices, audioOutputDeviceMissing, onUpdate, onBrowseVlc, onVerifyVlc, onOpenDataFolder, onRefreshAudioOutputDevices, onImportPhoneBackup) }
+            Column(verticalArrangement = Arrangement.spacedBy(18.dp)) { SettingsPrimaryPages(page, strings, settings, dataDirectory, vlcStatus, appVersion, audioOutputDevices, audioOutputDeviceMissing, onUpdate, onSetLocalMode, onBrowseVlc, onVerifyVlc, onOpenDataFolder, onRefreshAudioOutputDevices, onImportPhoneBackup) }
         }
         if (page == SettingsPage.PLAYBACK && relayController != null) {
             item(key = "settings-relay") {
@@ -444,6 +445,7 @@ private fun SettingsPrimaryPages(
     audioOutputDevices: List<AudioOutputDevice>,
     audioOutputDeviceMissing: Boolean,
     onUpdate: ((DesktopSettings) -> DesktopSettings) -> Unit,
+    onSetLocalMode: (Boolean) -> Unit,
     onBrowseVlc: () -> Unit,
     onVerifyVlc: () -> Unit,
     onOpenDataFolder: () -> Unit,
@@ -752,6 +754,12 @@ private fun SettingsPrimaryPages(
                 body = strings.settingsPreloadNextBody,
                 checked = settings.preloadNextTrack,
                 onCheckedChange = { value -> onUpdate { it.copy(preloadNextTrack = value) } }
+            )
+            SettingsToggle(
+                title = strings.localModeTitle,
+                body = strings.localModeSubtitle,
+                checked = settings.localMode,
+                onCheckedChange = onSetLocalMode
             )
             val preferLocalAudio = com.luc4n3x.levyra.ui.i18n.preferLocalAudioCopy(strings.languageCode)
             SettingsToggle(

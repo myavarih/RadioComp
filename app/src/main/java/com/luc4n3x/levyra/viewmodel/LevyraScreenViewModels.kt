@@ -10,6 +10,7 @@ import com.luc4n3x.levyra.data.credits.TrackCredits
 import com.luc4n3x.levyra.data.HomeContentAvailability
 import com.luc4n3x.levyra.data.HomeOfflineContent
 import com.luc4n3x.levyra.data.HomeOfflineContentBuilder
+import com.luc4n3x.levyra.data.HomeOfflinePolicy
 import com.luc4n3x.levyra.data.HomeEditorialEngine
 import com.luc4n3x.levyra.data.LevyraStartupCatalog
 import com.luc4n3x.levyra.data.deduplicateHomeAlbums
@@ -238,6 +239,10 @@ class HomeViewModel internal constructor(
     fun refreshHomeArtists() = root.refreshHomeArtists()
     fun refreshHomeResonanceComments(tracks: List<Track>) = root.refreshHomeResonanceComments(tracks)
     fun retryHomeContent() = root.retryHomeContent()
+    fun setLocalMode(enabled: Boolean) = root.setLocalMode(enabled)
+    fun requestLocalLibraryScan(mode: com.luc4n3x.levyra.data.locallibrary.LocalScanMode = com.luc4n3x.levyra.data.locallibrary.LocalScanMode.Quick) =
+        root.requestLocalLibraryScan(mode, force = mode != com.luc4n3x.levyra.data.locallibrary.LocalScanMode.Quick)
+    fun refreshLocalLibraryAccess() = root.refreshLocalLibraryAccess()
 
     fun openDownloadsFolder() = root.openDownloadsFolder()
     fun openPlaylist(playlistId: String) = root.openPlaylist(playlistId)
@@ -867,7 +872,8 @@ private data class HomeDerivedInput(
     val showResonance: Boolean,
     val showCharts: Boolean,
     val artistExclusions: ArtistExclusions,
-    val localSongs: List<Track> = emptyList()
+    val localSongs: List<Track> = emptyList(),
+    val localMode: Boolean = false
 )
 
 internal fun buildHomeRenderSnapshot(state: LevyraUiState): HomeRenderSnapshot {
@@ -957,7 +963,8 @@ private fun sameHomeDerivedInputs(previous: LevyraUiState, current: LevyraUiStat
         previous.interfaceSettings.showResonance == current.interfaceSettings.showResonance &&
         previous.interfaceSettings.showCharts == current.interfaceSettings.showCharts &&
         previous.artistExclusions == current.artistExclusions &&
-        previous.localLibrary.catalog.songs === current.localLibrary.catalog.songs
+        previous.localLibrary.catalog.songs === current.localLibrary.catalog.songs &&
+        previous.localMode == current.localMode
 }
 
 private fun LevyraUiState.toHomeDerivedInput(): HomeDerivedInput {
@@ -984,7 +991,8 @@ private fun LevyraUiState.toHomeDerivedInput(): HomeDerivedInput {
         showResonance = interfaceSettings.showResonance,
         showCharts = interfaceSettings.showCharts,
         artistExclusions = artistExclusions,
-        localSongs = localLibrary.catalog.songs
+        localSongs = localLibrary.catalog.songs,
+        localMode = localMode
     )
 }
 
@@ -1096,14 +1104,16 @@ private fun buildHomeDerivedState(input: HomeDerivedInput): HomeDerivedState {
         chartChunks = input.charts.chunked(4),
         contentAvailability = contentAvailability,
         contentFingerprint = buildHomeContentFingerprint(input, contentAvailability),
-        offlineContent = if (input.deviceOffline) {
+        offlineContent = if (HomeOfflinePolicy.showOfflineHome(input.deviceOffline, input.localMode)) {
             HomeOfflineContentBuilder.build(
-                deviceOffline = true,
+                deviceOffline = input.deviceOffline,
+                localMode = input.localMode,
+                localSongs = input.localSongs,
                 downloads = input.downloads,
                 playlists = input.playlists,
                 favorites = input.favorites,
                 recentListens = input.recentListens,
-                artworkPool = input.recentListens + input.favorites + input.personalOrbitTracks + input.tracks
+                artworkPool = input.localSongs + input.recentListens + input.favorites + input.personalOrbitTracks + input.tracks
             )
         } else {
             HomeOfflineContent.Empty
@@ -1445,7 +1455,8 @@ internal data class HomeProjection(
     val profilePhotoVersion: Long,
     val interfaceSettings: LevyraInterfaceSettings,
     val speedDialPins: List<com.luc4n3x.levyra.domain.SpeedDialPin>,
-    val localSongs: List<Track>?
+    val localSongs: List<Track>?,
+    val localMode: Boolean = false
 )
 
 internal fun homeProjection(state: LevyraUiState): HomeProjection = HomeProjection(
@@ -1491,7 +1502,8 @@ internal fun homeProjection(state: LevyraUiState): HomeProjection = HomeProjecti
     profilePhotoVersion = state.profilePhotoVersion,
     interfaceSettings = state.interfaceSettings,
     speedDialPins = state.speedDialPins,
-    localSongs = state.localLibrary.completedScanSongs()
+    localSongs = state.localLibrary.completedScanSongs(),
+    localMode = state.localMode
 )
 
 internal fun LocalLibraryUiState.completedScanSongs(): List<Track>? =
@@ -1533,7 +1545,8 @@ internal data class SearchProjection(
     val searchSectionLoading: Set<SearchFilter>,
     val searchSuggestions: List<String>,
     val searchPending: Boolean,
-    val smartProfile: SmartMusicProfile
+    val smartProfile: SmartMusicProfile,
+    val localMode: Boolean = false
 )
 
 internal fun searchProjection(state: LevyraUiState): SearchProjection = SearchProjection(
@@ -1572,7 +1585,8 @@ internal fun searchProjection(state: LevyraUiState): SearchProjection = SearchPr
     searchSectionLoading = state.searchSectionLoading,
     searchSuggestions = state.searchSuggestions,
     searchPending = state.searchPending,
-    smartProfile = state.smartProfile
+    smartProfile = state.smartProfile,
+    localMode = state.localMode
 )
 
 internal data class ExploreProjection(

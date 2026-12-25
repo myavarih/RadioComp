@@ -8,7 +8,10 @@ import com.luc4n3x.levyra.data.EditorialChartsRepository
 import com.luc4n3x.levyra.data.LevyraArtworkCache
 import com.luc4n3x.levyra.data.LevyraPreferences
 import com.luc4n3x.levyra.data.YoutubeMusicRepository
+import com.luc4n3x.levyra.data.locallibrary.downloadArtworkModel
+import com.luc4n3x.levyra.data.locallibrary.isLocalPlaybackUri
 import com.luc4n3x.levyra.domain.ChartsCatalog
+import com.luc4n3x.levyra.domain.DownloadedTrack
 import com.luc4n3x.levyra.domain.LevyraPersonalOrbit
 import com.luc4n3x.levyra.domain.MoodEngine
 import com.luc4n3x.levyra.domain.Track
@@ -65,7 +68,9 @@ internal class SearchController(
             providerRouter = providerRouter,
             spotifyClient = spotifySearchClient,
             localCandidateSource = ::localSearchCandidates,
-            playableTrack = { track -> youtubePlayableTrack(track) != null }
+            playableTrack = { track -> youtubePlayableTrack(track) != null },
+            localModeProvider = { uiState.value.localMode },
+            playableLocalCandidateSource = ::playableLocalSearchCandidates
         ),
         sideEffects = object : SearchSideEffects {
             override fun onRemoteTracks(tracks: List<Track>) = applyRemoteSearchTracks(tracks)
@@ -145,6 +150,44 @@ internal class SearchController(
             addTracks(cached.takeLast(LOCAL_SEARCH_CACHE_CANDIDATE_LIMIT).asReversed(), LocalSearchAffinity.CACHE)
         }
     }
+
+    private fun playableLocalSearchCandidates(): List<LocalSearchCandidate> {
+        val snapshot = uiState.value
+        return buildList {
+            snapshot.downloads.forEach { download ->
+                if (download.uri.isNotBlank()) {
+                    add(LocalSearchCandidate(download.toPlayableSearchTrack(), LocalSearchAffinity.LOCAL_MEDIA))
+                }
+            }
+            snapshot.localLibrary.catalog.songs
+                .asSequence()
+                .filter { isLocalPlaybackUri(it.streamUrl) }
+                .take(LOCAL_LIBRARY_SEARCH_CANDIDATE_LIMIT)
+                .forEach { track ->
+                    add(LocalSearchCandidate(track, LocalSearchAffinity.LOCAL_MEDIA))
+                }
+        }
+    }
+
+    private fun DownloadedTrack.toPlayableSearchTrack(): Track = Track(
+        id = trackId.ifBlank { "offline-$id" },
+        title = title,
+        artist = artist,
+        album = album,
+        durationMs = durationMs,
+        streamUrl = uri,
+        videoUrl = "",
+        thumbnailUrl = downloadArtworkModel(uri, artworkUrl),
+        largeThumbnailUrl = "",
+        source = "Offline",
+        moodTags = emptySet(),
+        energy = 0,
+        vocal = 0,
+        replayScore = 0,
+        cacheScore = 0,
+        accentStart = 0,
+        accentEnd = 0
+    )
 
     private fun applyRemoteSearchTracks(tracks: List<Track>) {
         val queue = moodEngine.buildQueue(uiState.value.selectedMood, tracks)

@@ -220,7 +220,17 @@ class AppContainer {
         catalog = catalogRepository,
         libraryStore = libraryStore,
         editorialPicks = editorialPicks,
-        artistBiography = { name, browseId -> artistBiographies.biography(name, browseId, settingsStore.current.language.tag) }
+        artistBiography = { name, browseId -> artistBiographies.biography(name, browseId, settingsStore.current.language.tag) },
+        isLocalMode = { settingsStore.current.localMode },
+        localTracksProvider = {
+            val localTracks = localMusicController.state.value.index.tracks
+                .ifEmpty { localLibraryStore.current.index.tracks }
+                .map { it.toTrack() }
+            val downloadedTracks = downloadStore.current.records
+                .filter { it.isPlayable }
+                .map { it.playableTrack() }
+            localTracks + downloadedTracks
+        }
     )
 
     private val discoverController = DiscoverController(
@@ -253,7 +263,14 @@ class AppContainer {
         contentCountry = { settingsStore.current.contentCountry }
     )
 
-    private val homeFeedController = HomeFeedController(scope, catalogRepository, libraryStore, moodsRepository, editorialPicks = editorialPicks)
+    private val homeFeedController = HomeFeedController(
+        scope = scope,
+        catalog = catalogRepository,
+        libraryStore = libraryStore,
+        moods = moodsRepository,
+        editorialPicks = editorialPicks,
+        initialLocalMode = initialSettings.localMode
+    )
 
     private val radioController = RadioController(scope, paths)
 

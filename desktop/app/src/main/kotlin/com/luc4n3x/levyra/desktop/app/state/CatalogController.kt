@@ -6,9 +6,12 @@ import com.luc4n3x.levyra.desktop.core.model.CatalogPage
 import com.luc4n3x.levyra.desktop.core.model.CollectionDetail
 import com.luc4n3x.levyra.desktop.core.model.CollectionKind
 import com.luc4n3x.levyra.desktop.core.model.CollectionRef
+import com.luc4n3x.levyra.desktop.core.model.PageCursor
 import com.luc4n3x.levyra.desktop.core.model.SearchFilter
 import com.luc4n3x.levyra.desktop.core.model.Track
 import com.luc4n3x.levyra.desktop.core.storage.LibraryStore
+import java.text.Normalizer
+import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.coroutineScope
@@ -54,7 +57,12 @@ class CatalogController(
     private val catalog: CatalogRepository,
     private val libraryStore: LibraryStore,
     private val editorialPicks: EditorialPicksService? = null,
-    private val artistBiography: (suspend (name: String, browseId: String) -> com.luc4n3x.levyra.domain.ArtistBiography?)? = null
+    private val artistBiography: (suspend (name: String, browseId: String) -> com.luc4n3x.levyra.domain.ArtistBiography?)? = null,
+    private val isLocalMode: () -> Boolean = { false },
+    private val localTracksProvider: () -> List<Track> = { emptyList() },
+    private val searchCatalog: suspend (query: String, filter: SearchFilter) -> CatalogPage = catalog::search,
+    private val searchMoreCatalog: suspend (query: String, filter: SearchFilter, cursor: PageCursor) -> CatalogPage = catalog::searchMore,
+    private val computeDispatcher: kotlinx.coroutines.CoroutineDispatcher = kotlinx.coroutines.Dispatchers.Default
 ) {
     private val searchState = MutableStateFlow(SearchUiState())
     private val collectionState = MutableStateFlow(CollectionUiState())
@@ -111,6 +119,7 @@ class CatalogController(
         cancelSearchJobs()
         libraryStore.recordSearch(trimmed)
         val filter = searchState.value.filter
+        val localFirst = isLocalMode() && filter == SearchFilter.SONGS
         searchState.value = searchState.value.copy(
             query = trimmed,
             submittedQuery = trimmed,
@@ -120,15 +129,31 @@ class CatalogController(
             page = CatalogPage()
         )
         searchJob = scope.launch {
+            val localMatches = if (localFirst) {
+                kotlinx.coroutines.withContext(computeDispatcher) {
+                    matchLocalTracks(trimmed, localTracksProvider())
+                }.also { matches ->
+                    if (matches.isNotEmpty()) {
+                        searchState.value = searchState.value.copy(page = CatalogPage(tracks = matches))
+                    }
+                }
+            } else {
+                emptyList()
+            }
             try {
-                val page = catalog.search(trimmed, filter)
-                searchState.value = searchState.value.copy(page = page, loading = false, error = "")
+                val page = searchCatalog(trimmed, filter)
+                val mergedPage = if (localFirst) {
+                    page.copy(tracks = mergeLocalAndRemoteTracks(localMatches, page.tracks))
+                } else {
+                    page
+                }
+                searchState.value = searchState.value.copy(page = mergedPage, loading = false, error = "")
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (error: Exception) {
                 searchState.value = searchState.value.copy(
                     loading = false,
-                    error = error.message ?: SEARCH_ERROR
+                    error = if (localFirst && localMatches.isNotEmpty()) "" else (error.message ?: SEARCH_ERROR)
                 )
             }
         }
@@ -149,9 +174,20 @@ class CatalogController(
         searchState.value = current.copy(loadingMore = true)
         searchMoreJob = scope.launch {
             try {
-                val page = catalog.searchMore(current.submittedQuery, current.filter, cursor)
+                val page = searchMoreCatalog(current.submittedQuery, current.filter, cursor)
+                val existing = searchState.value.page
+                val merged = if (isLocalMode() && current.filter == SearchFilter.SONGS) {
+                    val knownCollections = existing.collections.mapTo(HashSet()) { it.id }
+                    CatalogPage(
+                        tracks = mergeLocalAndRemoteTracks(existing.tracks, page.tracks),
+                        collections = existing.collections + page.collections.filterNot { it.id in knownCollections },
+                        cursor = page.cursor
+                    )
+                } else {
+                    existing.mergedWith(page)
+                }
                 searchState.value = searchState.value.copy(
-                    page = searchState.value.page.mergedWith(page),
+                    page = merged,
                     loadingMore = false
                 )
             } catch (cancellation: CancellationException) {
@@ -348,11 +384,76 @@ class CatalogController(
         Result.failure(error)
     }
 
+    private fun matchLocalTracks(query: String, candidates: List<Track>): List<Track> {
+        val normalizedQuery = normalizeSearchText(query)
+        val tokens = normalizedQuery.split(' ').filter(String::isNotEmpty)
+        if (tokens.isEmpty()) return emptyList()
+        val seenIds = HashSet<String>()
+        val seenIdentities = HashSet<String>()
+        val scored = ArrayList<Pair<Int, Track>>()
+        candidates.forEachIndexed { index, track ->
+            val title = normalizeSearchText(track.title)
+            if (title.isEmpty()) return@forEachIndexed
+            val artist = normalizeSearchText(track.artist)
+            val album = normalizeSearchText(track.album)
+            val haystack = "$title $artist $album"
+            if (!tokens.all { token -> haystack.contains(token) }) return@forEachIndexed
+            val id = track.id.trim()
+            val identity = searchTrackIdentity(track)
+            if ((id.isNotEmpty() && id in seenIds) || (identity.isNotEmpty() && identity in seenIdentities)) {
+                return@forEachIndexed
+            }
+            if (id.isNotEmpty()) seenIds.add(id)
+            if (identity.isNotEmpty()) seenIdentities.add(identity)
+            val score = when {
+                title == normalizedQuery -> 4
+                title.startsWith(normalizedQuery) -> 3
+                tokens.all { token -> title.contains(token) } -> 2
+                else -> 1
+            }
+            scored.add(score * 10_000 - index to track)
+        }
+        return scored.sortedByDescending { it.first }.map { it.second }
+    }
+
+    private fun mergeLocalAndRemoteTracks(localTracks: List<Track>, remoteTracks: List<Track>): List<Track> {
+        if (localTracks.isEmpty()) return remoteTracks
+        val seenIds = HashSet<String>()
+        val seenIdentities = HashSet<String>()
+        val merged = ArrayList<Track>(localTracks.size + remoteTracks.size)
+        fun addIfUnique(track: Track) {
+            val id = track.id.trim()
+            val identity = searchTrackIdentity(track)
+            if ((id.isNotEmpty() && id in seenIds) || (identity.isNotEmpty() && identity in seenIdentities)) return
+            if (id.isNotEmpty()) seenIds.add(id)
+            if (identity.isNotEmpty()) seenIdentities.add(identity)
+            merged.add(track)
+        }
+        localTracks.forEach(::addIfUnique)
+        remoteTracks.forEach(::addIfUnique)
+        return merged
+    }
+
+    private fun searchTrackIdentity(track: Track): String {
+        val title = normalizeSearchText(track.title)
+        val artist = normalizeSearchText(track.artist)
+        if (title.isEmpty() && artist.isEmpty()) return ""
+        return "$title|$artist"
+    }
+
+    private fun normalizeSearchText(value: String): String =
+        Normalizer.normalize(value.lowercase(Locale.ROOT), Normalizer.Form.NFKD)
+            .replace(COMBINING_MARKS, "")
+            .replace(NON_SEARCH_CHARS, " ")
+            .trim()
+
     private companion object {
         const val SUGGESTION_DEBOUNCE_MS = 260L
         const val SEARCH_ERROR = "Ricerca non riuscita"
         const val LOAD_ERROR = "Caricamento non riuscito"
         const val MAX_COLLECTION_PAGES = 100
         const val COLLECTION_ERROR = "Contenuto non disponibile"
+        val COMBINING_MARKS = Regex("\\p{M}+")
+        val NON_SEARCH_CHARS = Regex("[^\\p{L}\\p{N}]+")
     }
 }

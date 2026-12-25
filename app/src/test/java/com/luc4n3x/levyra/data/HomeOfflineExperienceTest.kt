@@ -178,6 +178,148 @@ class HomeOfflineExperienceTest {
         assertEquals(HomeOfflineContentBuilder.SHELF_LIMIT, content.favorites.size)
     }
 
+    @Test
+    fun localModeSelectsLocalHomeAndBlocksRemoteRefresh() {
+        assertTrue(HomeOfflinePolicy.showOfflineHome(deviceOffline = false, localMode = true))
+        assertFalse(HomeOfflinePolicy.shouldAttemptRemoteRefresh(deviceOffline = false, localMode = true))
+        assertFalse(HomeOfflinePolicy.remoteLoading(requested = true, deviceOffline = false, localMode = true))
+        assertNull(HomeOfflinePolicy.homeErrorAfterRemoteFailure(deviceOffline = false, fallback = "err", localMode = true))
+        assertFalse(HomeOfflinePolicy.shouldRecoverOnReconnect(previousOffline = true, deviceOffline = false, localMode = true))
+    }
+
+    @Test
+    fun disablingLocalModeRefreshesOnlyWhenOnline() {
+        assertTrue(
+            HomeOfflinePolicy.shouldRefreshOnLocalModeDisabled(
+                previousLocalMode = true,
+                localMode = false,
+                deviceOffline = false
+            )
+        )
+        assertFalse(
+            HomeOfflinePolicy.shouldRefreshOnLocalModeDisabled(
+                previousLocalMode = true,
+                localMode = false,
+                deviceOffline = true
+            )
+        )
+        assertFalse(
+            HomeOfflinePolicy.shouldRefreshOnLocalModeDisabled(
+                previousLocalMode = false,
+                localMode = true,
+                deviceOffline = false
+            )
+        )
+        assertFalse(
+            HomeOfflinePolicy.shouldRefreshOnLocalModeDisabled(
+                previousLocalMode = false,
+                localMode = false,
+                deviceOffline = false
+            )
+        )
+        assertFalse(
+            HomeOfflinePolicy.shouldRefreshOnLocalModeDisabled(
+                previousLocalMode = true,
+                localMode = true,
+                deviceOffline = false
+            )
+        )
+    }
+
+    @Test
+    fun localModeCombinesDeviceAudioAndDownloadsWithoutDuplicates() {
+        val deviceOverlap = track("loc1", "Fade", "Kanye").copy(streamUrl = "content://media/external/audio/1")
+        val deviceUnique = track("loc2", "Motion", "Radiohead").copy(streamUrl = "content://media/external/audio/2")
+        val deviceUnplayable = track("loc3", "Unplayable", "Artist").copy(streamUrl = "")
+
+        val content = HomeOfflineContentBuilder.build(
+            deviceOffline = false,
+            localMode = true,
+            localSongs = listOf(deviceOverlap, deviceUnique, deviceUnplayable),
+            downloads = listOf(
+                download(1L, "dl1", "Fade", "Kanye"),
+                download(2L, "dl2", "Pyramids", "Frank Ocean")
+            ),
+            playlists = emptyList(),
+            favorites = emptyList(),
+            recentListens = emptyList(),
+            artworkPool = emptyList()
+        )
+
+        assertEquals(listOf("loc1", "loc2"), content.localTracks.map { it.id })
+        assertEquals(listOf("dl2"), content.downloads.map { it.id })
+        assertFalse(content.isEmpty)
+
+        val localOnlyContent = HomeOfflineContentBuilder.build(
+            deviceOffline = false,
+            localMode = true,
+            localSongs = listOf(deviceUnique),
+            downloads = emptyList(),
+            playlists = emptyList(),
+            favorites = emptyList(),
+            recentListens = emptyList(),
+            artworkPool = emptyList()
+        )
+        assertEquals(listOf("loc2"), localOnlyContent.localTracks.map { it.id })
+        assertTrue(localOnlyContent.downloads.isEmpty())
+        assertFalse(localOnlyContent.isEmpty)
+    }
+
+    @Test
+    fun localModeFiltersFavoritesRecentsAndPlaylistsToLocallyPlayableItems() {
+        val localTrack = track("loc1", "Motion", "Radiohead").copy(streamUrl = "content://media/external/audio/1")
+        val downloadedTrack = download(1L, "dl1", "Fade", "Kanye")
+        val remoteFav = track("remote-fav", "Remote Song", "Remote Artist")
+        val remoteRecent = track("remote-rec", "Another Remote", "Other Artist")
+        val remoteInPlaylist = track("remote-pl", "Cloud Track", "Cloud Artist")
+
+        val content = HomeOfflineContentBuilder.build(
+            deviceOffline = false,
+            localMode = true,
+            localSongs = listOf(localTrack),
+            downloads = listOf(downloadedTrack),
+            playlists = listOf(
+                playlist("p1", listOf(track("dl1", "Fade", "Kanye"), remoteInPlaylist)),
+                playlist("p2", listOf(localTrack)),
+                playlist("p3", listOf(remoteFav))
+            ),
+            favorites = listOf(localTrack, remoteFav, track("dl1", "Fade", "Kanye")),
+            recentListens = listOf(remoteRecent, track("dl1", "Fade", "Kanye"), track("loc-match", "Motion", "Radiohead")),
+            artworkPool = emptyList()
+        )
+
+        assertEquals(listOf("loc1", "dl1"), content.favorites.map { it.id })
+        assertEquals("content://levyra/dl1", content.favorites.first { it.id == "dl1" }.streamUrl)
+        assertEquals(listOf("dl1", "loc-match"), content.recentlyPlayed.map { it.id })
+        assertEquals("content://media/external/audio/1", content.recentlyPlayed.first { it.id == "loc-match" }.streamUrl)
+        assertEquals(listOf("p1", "p2"), content.playlists.map { it.id })
+        assertEquals(
+            listOf("dl1", "remote-pl"),
+            content.playlists.first { it.id == "p1" }.tracks.map { it.id }
+        )
+    }
+
+    @Test
+    fun trueOfflineWithoutLocalModePreservesExistingUnfilteredFavoritesAndRecents() {
+        val remoteFav = track("remote-fav", "Remote Song", "Remote Artist")
+        val remoteRecent = track("remote-rec", "Another Remote", "Other Artist")
+
+        val content = HomeOfflineContentBuilder.build(
+            deviceOffline = true,
+            localMode = false,
+            localSongs = listOf(track("loc1", "Motion", "Radiohead").copy(streamUrl = "content://media/external/audio/1")),
+            downloads = listOf(download(1L, "dl1", "Fade", "Kanye")),
+            playlists = emptyList(),
+            favorites = listOf(remoteFav),
+            recentListens = listOf(remoteRecent),
+            artworkPool = emptyList()
+        )
+
+        assertTrue(content.localTracks.isEmpty())
+        assertEquals(listOf("remote-fav"), content.favorites.map { it.id })
+        assertEquals(listOf("remote-rec"), content.recentlyPlayed.map { it.id })
+    }
+
     private fun download(id: Long, trackId: String, title: String, artist: String): DownloadedTrack = DownloadedTrack(
         id = id,
         trackId = trackId,

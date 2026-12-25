@@ -103,33 +103,34 @@ private val Context.levyraDataStore by preferencesDataStore(
 )
 
 data class LevyraPreferencesSnapshot(
-    val onboarded: Boolean,
-    val tastes: Set<String>,
-    val userName: String,
-    val languageCode: String,
+    val onboarded: Boolean = false,
+    val tastes: Set<String> = emptySet(),
+    val userName: String = "",
+    val languageCode: String = "",
     val musicRegionId: String = LevyraMusicRegion.AUTO,
-    val animationsEnabled: Boolean,
-    val motionArtworkEnabled: Boolean,
-    val dynamicColor: Boolean,
-    val sponsorBlock: Boolean,
-    val skipSilence: Boolean,
+    val animationsEnabled: Boolean = true,
+    val motionArtworkEnabled: Boolean = true,
+    val dynamicColor: Boolean = true,
+    val sponsorBlock: Boolean = DEFAULT_SPONSORBLOCK_ENABLED,
+    val skipSilence: Boolean = false,
     val preferLocalAudio: Boolean = true,
-    val audioQuality: String,
-    val dismissedUpdateVersion: String,
-    val lastTrack: Track?,
-    val lastPositionMs: Long,
-    val recentSearches: List<Track>,
-    val personalOrbitTracks: List<Track>,
-    val audioNormalization: Boolean,
-    val lyricsTranslationEnabled: Boolean,
-    val themePreset: String,
+    val localMode: Boolean = false,
+    val audioQuality: String = LevyraAudioQuality.DEFAULT,
+    val dismissedUpdateVersion: String = "",
+    val lastTrack: Track? = null,
+    val lastPositionMs: Long = 0L,
+    val recentSearches: List<Track> = emptyList(),
+    val personalOrbitTracks: List<Track> = emptyList(),
+    val audioNormalization: Boolean = false,
+    val lyricsTranslationEnabled: Boolean = false,
+    val themePreset: String = com.luc4n3x.levyra.ui.theme.LevyraThemes.COSMIC,
     val themeAccent: Int = 0,
     val ambientSettings: LevyraAmbientSettings = LevyraAmbientSettings(),
-    val audioSettings: LevyraAudioSettings,
-    val interfaceSettings: LevyraInterfaceSettings,
-    val downloadSettings: LevyraDownloadSettings,
+    val audioSettings: LevyraAudioSettings = LevyraAudioSettings(),
+    val interfaceSettings: LevyraInterfaceSettings = LevyraInterfaceSettings(),
+    val downloadSettings: LevyraDownloadSettings = LevyraDownloadSettings(),
     val smartOfflineSettings: LevyraSmartOfflineSettings = LevyraSmartOfflineSettings(),
-    val backupSettings: LevyraBackupSettings,
+    val backupSettings: LevyraBackupSettings = LevyraBackupSettings(),
     val automationSettings: LevyraAutomationSettings = LevyraAutomationSettings(),
     val jamDisplayName: String = "",
     val highQualityAudioMode: HighQualityAudioMode = HighQualityAudioMode.DEFAULT,
@@ -195,6 +196,7 @@ class LevyraPreferences internal constructor(private val store: LevyraPreference
             mutable[KEY_SPONSORBLOCK] = snapshot.sponsorBlock
             mutable[KEY_SKIP_SILENCE] = snapshot.skipSilence
             mutable[KEY_PREFER_LOCAL_AUDIO] = snapshot.preferLocalAudio
+            mutable[KEY_LOCAL_MODE] = snapshot.localMode
             mutable[KEY_AUDIO_QUALITY] = normalizeAudioQuality(snapshot.audioQuality)
             mutable[KEY_HIGH_QUALITY_ALTERNATIVE_AUDIO] = snapshot.highQualityAudioMode.storageValue
             mutable[KEY_QOBUZ_ENABLED] = snapshot.qobuzEnabled
@@ -508,6 +510,12 @@ class LevyraPreferences internal constructor(private val store: LevyraPreference
 
     fun setPreferLocalAudio(value: Boolean) {
         write { it[KEY_PREFER_LOCAL_AUDIO] = value }
+    }
+
+    fun localMode(): Boolean = read { it[KEY_LOCAL_MODE] ?: false }
+
+    fun setLocalMode(enabled: Boolean) {
+        write { it[KEY_LOCAL_MODE] = enabled }
     }
 
     fun liveRadioSongArtwork(): Boolean = read { it[KEY_LIVE_RADIO_SONG_ARTWORK] ?: true }
@@ -1033,6 +1041,7 @@ class LevyraPreferences internal constructor(private val store: LevyraPreference
             sponsorBlock = preferences[KEY_SPONSORBLOCK] ?: DEFAULT_SPONSORBLOCK_ENABLED,
             skipSilence = preferences[KEY_SKIP_SILENCE] ?: false,
             preferLocalAudio = preferences[KEY_PREFER_LOCAL_AUDIO] ?: true,
+            localMode = preferences[KEY_LOCAL_MODE] ?: false,
             audioQuality = normalizeAudioQuality(preferences[KEY_AUDIO_QUALITY].orEmpty()),
             dismissedUpdateVersion = preferences[KEY_DISMISSED_UPDATE_VERSION].orEmpty(),
             lastTrack = parseTrack(preferences[KEY_LAST_TRACK].orEmpty(), "Last track restore failed"),
@@ -1805,6 +1814,7 @@ class LevyraPreferences internal constructor(private val store: LevyraPreference
         val KEY_SPONSORBLOCK = booleanPreferencesKey("sponsorblock_enabled")
         val KEY_SKIP_SILENCE = booleanPreferencesKey("skip_silence")
         val KEY_PREFER_LOCAL_AUDIO = booleanPreferencesKey("prefer_local_audio")
+        val KEY_LOCAL_MODE = booleanPreferencesKey("local_mode")
         val KEY_LIVE_RADIO_SONG_ARTWORK = booleanPreferencesKey("live_radio_song_artwork")
         val KEY_AUTOMATION_BT_RESUME = booleanPreferencesKey("automation_bluetooth_resume")
         val KEY_AUTOMATION_PAUSE_ON_MUTE = booleanPreferencesKey("automation_pause_on_mute")

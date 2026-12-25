@@ -19,6 +19,21 @@ import com.luc4n3x.levyra.ui.i18n.LocalLevyraStrings
 import com.luc4n3x.levyra.ui.i18n.preferLocalAudioCopy
 
 @Composable
+internal fun LocalModeSettingsPanel(
+    enabled: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    val strings = LocalLevyraStrings.current
+    SettingsToggle(
+        icon = Icons.Rounded.LibraryMusic,
+        title = strings.localModeTitle,
+        subtitle = strings.localModeSubtitle,
+        checked = enabled,
+        onCheckedChange = onCheckedChange
+    )
+}
+
+@Composable
 internal fun PreferLocalAudioSettingsPanel() {
     val context = LocalContext.current
     val strings = LocalLevyraStrings.current

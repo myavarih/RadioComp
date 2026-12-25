@@ -495,7 +495,7 @@ internal class HomeFeedController(
     }
 
     fun refreshHomeArtists() {
-        if (!HomeOfflinePolicy.shouldAttemptRemoteRefresh(uiState.value.isDeviceOffline)) {
+        if (!HomeOfflinePolicy.shouldAttemptRemoteRefresh(uiState.value.isDeviceOffline, uiState.value.localMode)) {
             homeArtistsJob?.cancel()
             uiState.update { current ->
                 if (current.homeArtistsLoading) current.copy(homeArtistsLoading = false) else current
@@ -931,6 +931,13 @@ internal class HomeFeedController(
         }
     }
 
+    fun cancelRemoteHomeRefreshes() {
+        homeFeedJob?.cancel()
+        homeAlbumsJob?.cancel()
+        homeArtistsJob?.cancel()
+        appleTrendingJob?.cancel()
+    }
+
     fun refreshRemoteHomeContent() {
         loadHomeFeed()
         host.loadCharts(uiState.value.selectedChartId)
@@ -941,14 +948,15 @@ internal class HomeFeedController(
     fun retryHomeContent() {
         LevyraNetworkIntelligence.refreshInternetAvailability()
         val offline = !LevyraNetworkIntelligence.internetAvailable.value
-        val recovered = HomeOfflinePolicy.shouldRecoverOnReconnect(uiState.value.isDeviceOffline, offline)
+        val localMode = uiState.value.localMode
+        val recovered = HomeOfflinePolicy.shouldRecoverOnReconnect(uiState.value.isDeviceOffline, offline, localMode)
         host.applyDeviceOfflineState(offline)
-        if (offline || recovered) return
+        if (offline || localMode || recovered) return
         refreshRemoteHomeContent()
     }
 
     fun loadHomeFeed(deferUntilHomeIdle: Boolean = false) {
-        if (!HomeOfflinePolicy.shouldAttemptRemoteRefresh(uiState.value.isDeviceOffline)) {
+        if (!HomeOfflinePolicy.shouldAttemptRemoteRefresh(uiState.value.isDeviceOffline, uiState.value.localMode)) {
             homeFeedJob?.cancel()
             clearRemoteHomeLoadingFlags()
             return
@@ -1040,7 +1048,7 @@ internal class HomeFeedController(
                 current
             } else {
                 current.copy(
-                    isLoadingHome = HomeOfflinePolicy.remoteLoading(!hasVisibleHome, current.isDeviceOffline),
+                    isLoadingHome = HomeOfflinePolicy.remoteLoading(!hasVisibleHome, current.isDeviceOffline, current.localMode),
                     homeError = null
                 )
             }
@@ -1111,7 +1119,8 @@ internal class HomeFeedController(
                     homeError = if (current.homeSections.isEmpty() && current.tracks.isEmpty()) {
                         HomeOfflinePolicy.homeErrorAfterRemoteFailure(
                             deviceOffline = current.isDeviceOffline,
-                            fallback = unavailableMessage
+                            fallback = unavailableMessage,
+                            localMode = current.localMode
                         )
                     } else {
                         current.homeError
@@ -1329,7 +1338,7 @@ internal class HomeFeedController(
 
     fun refreshAppleTrendingQuickPicks() {
         val snapshot = uiState.value
-        if (snapshot.isDeviceOffline) return
+        if (!HomeOfflinePolicy.shouldAttemptRemoteRefresh(snapshot.isDeviceOffline, snapshot.localMode)) return
         val languageCode = snapshot.languageCode
         val storefront = AppleStorefronts.normalize(ChartsCatalog.defaultRegionForLanguage(languageCode).country)
         appleTrendingJob?.cancel()
@@ -1387,7 +1396,8 @@ internal class HomeFeedController(
                     homeError = if (current.homeSections.isEmpty() && current.tracks.isEmpty()) {
                         HomeOfflinePolicy.homeErrorAfterRemoteFailure(
                             deviceOffline = current.isDeviceOffline,
-                            fallback = emptyMessage
+                            fallback = emptyMessage,
+                            localMode = current.localMode
                         )
                     } else {
                         current.homeError

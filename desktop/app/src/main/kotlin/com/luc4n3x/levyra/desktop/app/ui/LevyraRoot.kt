@@ -118,6 +118,21 @@ import kotlinx.coroutines.withContext
 fun LevyraRoot(model: LevyraAppModel, onExit: () -> Unit) {
     val settings by model.settings.collectAsState()
     val localMusic by model.localMusicController.state.collectAsState()
+    val downloadsState by model.downloadController.downloads.collectAsState()
+    val localTracks by androidx.compose.runtime.produceState(initialValue = emptyList<Track>(), settings.localMode, localMusic.index) {
+        value = if (!settings.localMode) {
+            emptyList()
+        } else {
+            withContext(Dispatchers.Default) { localMusic.index.tracks.map { it.toTrack() } }
+        }
+    }
+    val downloadedTracks by androidx.compose.runtime.produceState(initialValue = emptyList<Track>(), settings.localMode, downloadsState.records) {
+        value = if (!settings.localMode) {
+            emptyList()
+        } else {
+            withContext(Dispatchers.Default) { downloadsState.records.filter { it.isPlayable }.map { it.playableTrack() } }
+        }
+    }
     val audioOutputDevices by model.playbackController.audioOutputDevices.collectAsState()
     val audioOutputDeviceMissing by model.playbackController.audioOutputDeviceMissing.collectAsState()
     val library by model.library.collectAsState()
@@ -343,8 +358,8 @@ fun LevyraRoot(model: LevyraAppModel, onExit: () -> Unit) {
                                             )
                                         }
                                         val discoveryDeck by model.discoveryDeckController.deck.collectAsState()
-                                        LaunchedEffect(destination, settings.language) {
-                                            if (destination == Destination.HOME) {
+                                        LaunchedEffect(destination, settings.language, settings.localMode) {
+                                            if (destination == Destination.HOME && !settings.localMode) {
                                                 model.discoveryDeckController.warm()
                                                 model.homeFeedController.refreshEditorialPicks()
                                             }
@@ -396,7 +411,20 @@ fun LevyraRoot(model: LevyraAppModel, onExit: () -> Unit) {
                                                         model.navigate(Destination.SEARCH)
                                                     },
                                                     discoveryDeck = discoveryDeck,
-                                                    onOpenForYou = model::openDiscoveryDeck
+                                                    onOpenForYou = model::openDiscoveryDeck,
+                                                    localMode = settings.localMode,
+                                                    onToggleLocalMode = { model.setLocalMode(!settings.localMode) },
+                                                    localTracks = localTracks,
+                                                    downloadedTracks = downloadedTracks,
+                                                    onOpenPlaylist = model::openPlaylist,
+                                                    onAddLocalFolder = {
+                                                        scope.launch {
+                                                            val selected = chooseDirectory()
+                                                            if (selected.isNotBlank()) {
+                                                                model.localMusicController.addFolder(selected)
+                                                            }
+                                                        }
+                                                    }
                                                 )
 
                                                 Destination.FOR_YOU -> {
@@ -675,6 +703,7 @@ fun LevyraRoot(model: LevyraAppModel, onExit: () -> Unit) {
                                                     audioOutputDevices = audioOutputDevices,
                                                     audioOutputDeviceMissing = audioOutputDeviceMissing,
                                                     onUpdate = model::updateSettings,
+                                                    onSetLocalMode = model::setLocalMode,
                                                     onBrowseVlc = {
                                                         scope.launch {
                                                             val selected = chooseDirectory()
