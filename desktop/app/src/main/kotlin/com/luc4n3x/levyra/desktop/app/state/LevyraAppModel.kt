@@ -90,8 +90,10 @@ class LevyraAppModel internal constructor(
                 if (value.onboardingCompleted) {
                     ExtractorRuntime.ensureInitialized(value.language, value.contentCountry)
                     discoverController.load(value.effectiveChartCountry, value.contentCountry)
-                    soundtrackController.load(value.language.tag)
-                    homeFeedController.load(value.contentCountry, value.language.tag)
+                    if (!value.localMode) {
+                        soundtrackController.load(value.language.tag)
+                        homeFeedController.load(value.contentCountry, value.language.tag)
+                    }
                 }
             }
         }
@@ -102,7 +104,9 @@ class LevyraAppModel internal constructor(
                 .debounce(DAILY_SEED_DEBOUNCE_MS)
                 .collect {
                     val value = settingsStore.settings.value
-                    if (value.onboardingCompleted) homeFeedController.load(value.contentCountry, value.language.tag)
+                    if (value.onboardingCompleted && !value.localMode) {
+                        homeFeedController.load(value.contentCountry, value.language.tag)
+                    }
                 }
         }
         scope.launch {
@@ -220,6 +224,14 @@ class LevyraAppModel internal constructor(
 
     fun updateSettings(transform: (DesktopSettings) -> DesktopSettings) {
         settingsStore.update(transform)
+    }
+
+    fun setLocalMode(enabled: Boolean) {
+        val current = settingsStore.current
+        if (current.localMode == enabled) return
+        settingsStore.update { it.copy(localMode = enabled) }
+        val updated = settingsStore.current
+        homeFeedController.setLocalMode(enabled, updated.contentCountry, updated.language.tag)
     }
 
     fun toggleFavorite(track: Track) {

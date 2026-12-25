@@ -29,6 +29,7 @@ internal object LocalSearchAffinity {
 }
 
 internal const val LOCAL_SEARCH_RESULT_LIMIT = 6
+internal const val LOCAL_MODE_SEARCH_RESULT_LIMIT = 24
 
 private const val SCORE_EXACT_TITLE = 1_000
 private const val SCORE_EXACT_TITLE_ARTIST = 960

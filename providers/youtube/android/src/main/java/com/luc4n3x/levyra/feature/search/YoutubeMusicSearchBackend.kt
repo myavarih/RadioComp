@@ -20,9 +20,15 @@ internal class YoutubeMusicSearchBackend(
     private val providerRouter: LevyraProviderRouter,
     private val spotifyClient: SpotifySearchClient = SpotifySearchClient(),
     private val localCandidateSource: () -> List<LocalSearchCandidate>,
-    private val playableTrack: (Track) -> Boolean
+    private val playableTrack: (Track) -> Boolean,
+    private val localModeProvider: () -> Boolean = { false },
+    private val playableLocalCandidateSource: () -> List<LocalSearchCandidate> = localCandidateSource
 ) : SearchBackend {
+    override fun isLocalMode(): Boolean = localModeProvider()
+
     override fun localCandidates(): List<LocalSearchCandidate> = localCandidateSource()
+
+    override fun playableLocalCandidates(): List<LocalSearchCandidate> = playableLocalCandidateSource()
 
     override fun acceptsLocalTrack(track: Track): Boolean = playableTrack(track)
 

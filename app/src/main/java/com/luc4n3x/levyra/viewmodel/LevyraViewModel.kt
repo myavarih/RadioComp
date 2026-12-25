@@ -1450,6 +1450,7 @@ class LevyraViewModel(application: Application) : AndroidViewModel(application) 
                 dynamicColor = settings.dynamicColor,
                 sponsorBlockEnabled = settings.sponsorBlock,
                 skipSilence = settings.skipSilence,
+                localLibrary = it.localLibrary.copy(localMode = settings.localMode),
                 audioQuality = settings.audioQuality,
                 highQualityAudioMode = preferences.highQualityAudioMode(),
                 audioNormalization = settings.audioNormalization,
@@ -3647,7 +3648,7 @@ class LevyraViewModel(application: Application) : AndroidViewModel(application) 
                 current.copy(isDeviceOffline = false)
             }
         }
-        if (HomeOfflinePolicy.shouldRecoverOnReconnect(previouslyOffline, offline)) {
+        if (HomeOfflinePolicy.shouldRecoverOnReconnect(previouslyOffline, offline, _state.value.localMode)) {
             homeFeed.refreshRemoteHomeContent()
         }
     }
@@ -4114,6 +4115,7 @@ class LevyraViewModel(application: Application) : AndroidViewModel(application) 
                 dynamicColor = snapshot.dynamicColor,
                 sponsorBlockEnabled = snapshot.sponsorBlock,
                 skipSilence = snapshot.skipSilence,
+                localLibrary = it.localLibrary.copy(localMode = snapshot.localMode),
                 audioQuality = snapshot.audioQuality,
                 highQualityAudioMode = snapshot.highQualityAudioMode,
                 audioNormalization = snapshot.audioNormalization,
@@ -4320,15 +4322,18 @@ class LevyraViewModel(application: Application) : AndroidViewModel(application) 
                 homeResonanceComments = localizedSnapshot?.resonanceComments.orEmpty(),
                 homeArtistsLoading = HomeOfflinePolicy.remoteLoading(
                     localizedCachedArtists.isEmpty() && refreshRemote,
-                    it.isDeviceOffline
+                    it.isDeviceOffline,
+                    it.localMode
                 ),
                 homeAlbumsLoading = HomeOfflinePolicy.remoteLoading(
                     instantAlbums.isEmpty() && refreshRemote,
-                    it.isDeviceOffline
+                    it.isDeviceOffline,
+                    it.localMode
                 ),
                 isLoadingHome = HomeOfflinePolicy.remoteLoading(
                     refreshRemote && homeSections.isEmpty() && allTracks.isEmpty(),
-                    it.isDeviceOffline
+                    it.isDeviceOffline,
+                    it.localMode
                 ),
                 homeError = null,
                 charts = chartTracks,
@@ -4341,7 +4346,8 @@ class LevyraViewModel(application: Application) : AndroidViewModel(application) 
                 isSearching = false,
                 isLoadingCharts = HomeOfflinePolicy.remoteLoading(
                     refreshRemote && chartTracks.isEmpty(),
-                    it.isDeviceOffline
+                    it.isDeviceOffline,
+                    it.localMode
                 ),
                 exploreZoneId = null,
                 exploreCategoryParams = null,
@@ -5313,7 +5319,8 @@ class LevyraViewModel(application: Application) : AndroidViewModel(application) 
                 else current.copy(
                     isLoadingCharts = HomeOfflinePolicy.remoteLoading(
                         current.isLoadingCharts || !hasVisibleCharts,
-                        current.isDeviceOffline
+                        current.isDeviceOffline,
+                        current.localMode
                     )
                 )
             }
@@ -5347,7 +5354,7 @@ class LevyraViewModel(application: Application) : AndroidViewModel(application) 
                 }
             }
 
-            if (!HomeOfflinePolicy.shouldAttemptRemoteRefresh(_state.value.isDeviceOffline)) {
+            if (!HomeOfflinePolicy.shouldAttemptRemoteRefresh(_state.value.isDeviceOffline, _state.value.localMode)) {
                 _state.update { current ->
                     if (current.isLoadingCharts) current.copy(isLoadingCharts = false) else current
                 }
@@ -7770,6 +7777,32 @@ class LevyraViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun setSkipSilence(value: Boolean) = playbackPreferences.setSkipSilence(value)
+
+    fun setLocalMode(enabled: Boolean) {
+        val previous = _state.value.localMode
+        preferences.setLocalMode(enabled)
+        if (enabled) {
+            homeFeed.cancelRemoteHomeRefreshes()
+            chartsJob?.cancel()
+        }
+        _state.update { current ->
+            val updated = current.withLocalMode(enabled)
+            if (enabled) {
+                updated.copy(
+                    isLoadingHome = false,
+                    homeArtistsLoading = false,
+                    homeAlbumsLoading = false,
+                    isLoadingCharts = false,
+                    homeError = null
+                )
+            } else {
+                updated
+            }
+        }
+        if (HomeOfflinePolicy.shouldRefreshOnLocalModeDisabled(previous, enabled, _state.value.isDeviceOffline)) {
+            homeFeed.refreshRemoteHomeContent()
+        }
+    }
 
     fun openQueue() {
         _state.update { it.copy(showQueue = true) }

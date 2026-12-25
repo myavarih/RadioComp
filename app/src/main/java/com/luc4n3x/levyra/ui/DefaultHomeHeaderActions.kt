@@ -93,6 +93,8 @@ internal fun DefaultHomeBrowseHeader(
     loading: Boolean,
     onSelect: (ExploreZone) -> Unit,
     onSettings: () -> Unit,
+    localMode: Boolean = false,
+    onToggleLocalMode: (() -> Unit)? = null,
     moodsSheet: @Composable (onDismiss: () -> Unit) -> Unit = {}
 ) {
     var actionsOpen by rememberSaveable { mutableStateOf(false) }
@@ -106,36 +108,59 @@ internal fun DefaultHomeBrowseHeader(
         animationSpec = if (animated) spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow) else snap(),
         label = "defaultChipLead"
     )
-    Box(Modifier.fillMaxWidth()) {
-        HomeGenreChips(
-            zones = zones,
-            contentPadding = PaddingValues(start = chipLead, end = LevyraHomeDesign.HorizontalInset),
-            onSelect = { zone -> if (zone.id == DEFAULT_MOODS_CHIP) moodsOpen = true else onSelect(zone) },
-            modifier = Modifier
-                .defaultHomeChipEndBleed(LevyraHomeDesign.HorizontalInset)
-                .padding(start = logoHalf),
-            compactPills = true,
-            state = chipState
-        )
-        if (actionsOpen) {
-            Box(
-                Modifier
-                    .matchParentSize()
-                    .clearAndSetSemantics { }
-                    .clickable(interactionSource = null, indication = null) { actionsOpen = false }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Box(Modifier.weight(1f)) {
+            if (shouldShowHomeGenreChips(localMode)) {
+                HomeGenreChips(
+                    zones = zones,
+                    contentPadding = PaddingValues(
+                        start = chipLead,
+                        end = if (onToggleLocalMode != null) 4.dp else LevyraHomeDesign.HorizontalInset
+                    ),
+                    onSelect = { zone -> if (zone.id == DEFAULT_MOODS_CHIP) moodsOpen = true else onSelect(zone) },
+                    modifier = Modifier
+                        .then(
+                            if (onToggleLocalMode == null) {
+                                Modifier.defaultHomeChipEndBleed(LevyraHomeDesign.HorizontalInset)
+                            } else {
+                                Modifier
+                            }
+                        )
+                        .padding(start = logoHalf),
+                    compactPills = true,
+                    state = chipState
+                )
+            }
+            if (actionsOpen) {
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .clearAndSetSemantics { }
+                        .clickable(interactionSource = null, indication = null) { actionsOpen = false }
+                )
+            }
+            DefaultHomeLogoPill(
+                open = actionsOpen,
+                loading = loading,
+                onToggle = { actionsOpen = !actionsOpen },
+                onSettings = {
+                    actionsOpen = false
+                    onSettings()
+                },
+                onClose = { actionsOpen = false },
+                modifier = Modifier.align(Alignment.CenterStart)
             )
         }
-        DefaultHomeLogoPill(
-            open = actionsOpen,
-            loading = loading,
-            onToggle = { actionsOpen = !actionsOpen },
-            onSettings = {
-                actionsOpen = false
-                onSettings()
-            },
-            onClose = { actionsOpen = false },
-            modifier = Modifier.align(Alignment.CenterStart)
-        )
+        if (onToggleLocalMode != null) {
+            HomeLocalModeChip(
+                enabled = localMode,
+                onToggle = onToggleLocalMode
+            )
+        }
     }
 }
 

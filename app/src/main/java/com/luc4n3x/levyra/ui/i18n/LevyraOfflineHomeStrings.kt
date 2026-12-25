@@ -9,7 +9,15 @@ internal val offlineHomeKeys: Set<String> = linkedSetOf(
     "offlineHomeFavorites",
     "offlineHomeRecent",
     "homeRemoteUnavailable",
-    "homeRemoteEmpty"
+    "homeRemoteEmpty",
+    "localModeTitle",
+    "localModeSubtitle",
+    "localModeChipLabel",
+    "localModeHomeMessage",
+    "localModeEmptyTitle",
+    "localModeEmptySubtitle",
+    "localModeTurnOff",
+    "localModeScanAction"
 )
 
 internal fun offlineHomeLocalizationEntries(code: String): Map<String, String> =

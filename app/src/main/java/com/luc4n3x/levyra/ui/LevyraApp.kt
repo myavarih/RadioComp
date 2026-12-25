@@ -996,7 +996,7 @@ private val TrackRowArtworkShape = RoundedCornerShape(12.dp)
 private val TrackRowTransparentBrush: Brush = SolidColor(Color.Transparent)
 private val CinematicPlum = Color(0xFF2A1738)
 private val CinematicGold = Color(0xFFFFC46B)
-private val CinematicGlass = Color(0xFF151321)
+internal val CinematicGlass = Color(0xFF151321)
 private val CinematicGlassDeep = Color(0xFF0B0A14)
 private val CinematicHairline = Color.White.copy(alpha = 0.105f)
 private val HomeHorizontalInset = LevyraHomeDesign.HorizontalInset
@@ -1013,9 +1013,9 @@ private const val SIMILAR_SONGS_PEEK_COUNT = 3
 private const val HOME_ARTIST_SHELF_SIZE = 13
 private const val HOME_FLOW_SHORTCUT_LIMIT = 6
 private const val HOME_DEFERRED_SECTION_REVEAL_MS = 180L
-private const val HOME_HORIZONTAL_ROW_CONTENT_TYPE = "home-horizontal-row"
-private const val HOME_SECTION_HEADER_CONTENT_TYPE = "home-section-header"
-private const val HOME_DENSE_SHELF_CONTENT_TYPE = "home-dense-shelf"
+internal const val HOME_HORIZONTAL_ROW_CONTENT_TYPE = "home-horizontal-row"
+internal const val HOME_SECTION_HEADER_CONTENT_TYPE = "home-section-header"
+internal const val HOME_DENSE_SHELF_CONTENT_TYPE = "home-dense-shelf"
 private const val HOME_QUICK_ACCESS_LIMIT = 20
 private const val HOME_QUICK_ACCESS_PAGE_SIZE = 10
 private val HOME_QUICK_ACCESS_PAGE_PEEK = 28.dp
@@ -1055,105 +1055,21 @@ private val LevyraAdaptiveChipSelected: Color get() = if (LevyraIsLight) Color.W
 internal val LevyraAdaptiveTrack: Color get() = if (LevyraIsLight) Color(0x1A11131F) else Color.White.copy(alpha = 0.08f)
 
 @Composable
-private fun HomeSectionInset(content: @Composable () -> Unit) {
+internal fun HomeSectionInset(content: @Composable () -> Unit) {
     Box(modifier = Modifier.padding(horizontal = HomeHorizontalInset)) {
         content()
     }
 }
 
 @Composable
-private fun HomeSectionLead(compact: Boolean, content: @Composable () -> Unit) {
+internal fun HomeSectionLead(compact: Boolean, content: @Composable () -> Unit) {
     Box(modifier = Modifier.padding(top = LevyraHomeDesign.sectionLead(compact))) {
         content()
     }
 }
 
 @Composable
-private fun HomeOfflineNotice(
-    title: String,
-    message: String,
-    retryLabel: String,
-    onRetry: () -> Unit,
-    onOpen: () -> Unit
-) {
-    val openLabel = com.luc4n3x.levyra.ui.i18n.downloadProgressCopy(LocalLevyraStrings.current.code).openDownloads
-    Surface(
-        color = CinematicGlass.copy(alpha = 0.62f),
-        border = BorderStroke(1.dp, LevyraCyan.copy(alpha = 0.20f)),
-        shape = LevyraCardDesign.SurfaceShape,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(LevyraCardDesign.SurfaceShape)
-            .levyraPressable(
-                onClick = onOpen,
-                pressedScale = LevyraPressScale.Control,
-                role = Role.Button,
-                onClickLabel = openLabel
-            )
-    ) {
-        Row(
-            modifier = Modifier.padding(start = 16.dp, top = 12.dp, end = 8.dp, bottom = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.CloudOff,
-                contentDescription = null,
-                tint = LevyraCyan.copy(alpha = 0.82f),
-                modifier = Modifier.size(22.dp)
-            )
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
-            ) {
-                Text(
-                    text = title,
-                    color = LevyraText,
-                    fontSize = 15.sp,
-                    lineHeight = LevyraTypeRhythm.lineHeight(15.sp),
-                    fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    text = message,
-                    color = LevyraMuted,
-                    fontSize = 12.sp,
-                    lineHeight = LevyraTypeRhythm.lineHeight(12.sp),
-                    fontWeight = FontWeight.Medium
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .clip(LevyraHomeDesign.MoodChipShape)
-                    .levyraPressable(
-                        onClick = onRetry,
-                        pressedScale = LevyraPressScale.Control,
-                        role = Role.Button,
-                        onClickLabel = retryLabel
-                    )
-                    .padding(horizontal = 14.dp, vertical = 14.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = retryLabel,
-                    color = LevyraCyan,
-                    fontSize = 13.sp,
-                    lineHeight = LevyraTypeRhythm.lineHeight(13.sp),
-                    fontWeight = FontWeight.Bold
-                )
-            }
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                contentDescription = null,
-                tint = LevyraMuted,
-                modifier = Modifier.size(20.dp)
-            )
-        }
-    }
-}
-
-@Composable
-private fun HomeOfflinePlaylistRow(
+internal fun HomeOfflinePlaylistRow(
     playlists: List<com.luc4n3x.levyra.domain.Playlist>,
     animationsEnabled: Boolean,
     onOpen: (com.luc4n3x.levyra.domain.Playlist) -> Unit
@@ -1478,7 +1394,7 @@ private fun cleanHomeSectionTitle(title: String): String {
 }
 
 @Composable
-private fun HomeSectionHeader(
+internal fun HomeSectionHeader(
     title: String,
     subtitle: String? = null,
     onPlayAll: (() -> Unit)? = null,
@@ -3257,6 +3173,8 @@ fun LevyraApp(
                 LaunchedEffect(Unit) { viewModel.loadVaultSyncFile() }
                 SettingsOverlay(
                     onExitApplication = onExitApplication,
+                    localMode = state.localMode,
+                    onLocalMode = viewModel::setLocalMode,
                     backEnabled = !playerVisible && !(state.showJam || state.showThemeStudio || state.showLyricsStudio ||
                         state.showHomeStudio || miniPlayerStudio.visible || navigationStudio.visible),
                     miniPlayerVisible = state.currentTrack != null && !state.isSamplesOpen,
@@ -8980,7 +8898,22 @@ private fun HomeScreen(
     }
     val spotlightHeroData = rememberHomeHeroPortrait(spotlightHeroBase, viewModel::searchSongs, preferredHeroArtists)
     val offlineContent = homeDerivedState.offlineContent
-    val offlineHomeVisible = HomeOfflinePolicy.showOfflineHome(state.isDeviceOffline)
+    val offlineHomeVisible = HomeOfflinePolicy.showOfflineHome(state.isDeviceOffline, state.localMode)
+    val visibleSpeedDialPins = remember(
+        speedDialPins,
+        state.localMode,
+        state.localLibrary.catalog.songs,
+        state.downloads,
+        offlineContent.playlists
+    ) {
+        filterSpeedDialPinsForHome(
+            pins = speedDialPins,
+            localMode = state.localMode,
+            localSongs = state.localLibrary.catalog.songs,
+            downloads = state.downloads,
+            localPlaylists = offlineContent.playlists
+        )
+    }
     val homeContent = homeDerivedState.contentAvailability
     val homeFingerprint = homeDerivedState.contentFingerprint
     val showDeferredHomeSections by deferredSectionsRevealed
@@ -9035,7 +8968,7 @@ private fun HomeScreen(
     val homeGreeting = remember(state.userName, strings, greetingHour) {
         state.userName.takeIf { LevyraIsDefaultSkin && it.isNotBlank() }?.let { strings.formatGreeting(it, greetingHour) to strings.greetingName(it) }
     }
-    val stagedSpotlight = spotlightHeroData?.takeIf { speedDialPins.isEmpty() && !offlineHomeVisible }
+    val stagedSpotlight = spotlightHeroData?.takeIf { visibleSpeedDialPins.isEmpty() && !offlineHomeVisible }
     val spotlightHero: @Composable ((@Composable () -> Unit)?, Dp) -> Unit = { header, bleed ->
         spotlightHeroData?.let { (candidate, heroArtistArtworkUrl, soundtrackArtists, companions) ->
             val heroTrack = candidate.track
@@ -9109,6 +9042,8 @@ private fun HomeScreen(
                                 loading = state.isResolving,
                                 onSelect = viewModel::openHomeChip,
                                 onSettings = viewModel::openSettings,
+                                localMode = state.localMode,
+                                onToggleLocalMode = { viewModel.setLocalMode(!state.localMode) },
                                 moodsSheet = { dismiss -> DefaultMoodsSheet(viewModel, dismiss) }
                             )
                         } else {
@@ -9118,6 +9053,8 @@ private fun HomeScreen(
                                 animationsEnabled = state.animationsEnabled,
                                 onSearch = viewModel::openSearch,
                                 onSettings = viewModel::openSettings,
+                                localMode = state.localMode,
+                                onToggleLocalMode = { viewModel.setLocalMode(!state.localMode) },
                                 modifier = Modifier.homeHeaderParallax(homeListState)
                             )
                         }
@@ -9130,14 +9067,14 @@ private fun HomeScreen(
                     homeHeader()
                 }
             }
-            if (!LevyraIsDefaultSkin) item(key = "home-genre-chips", contentType = "home-genre-chips") {
+            if (!LevyraIsDefaultSkin && shouldShowHomeGenreChips(state.localMode)) item(key = "home-genre-chips", contentType = "home-genre-chips") {
                 HomeGenreChips(
                     zones = remember(strings) { homeChipZones(strings) },
                     contentPadding = PaddingValues(horizontal = HomeHorizontalInset),
                     onSelect = viewModel::openHomeChip
                 )
             }
-            if (speedDialPins.isNotEmpty()) {
+            if (visibleSpeedDialPins.isNotEmpty()) {
                 item(key = "home-speed-dial", contentType = "home-speed-dial") {
                     Box(
                         modifier = Modifier
@@ -9145,7 +9082,7 @@ private fun HomeScreen(
                             .padding(top = LevyraHomeDesign.sectionLead(compactHome))
                     ) {
                         HomeSpeedDialStrip(
-                            pins = speedDialPins,
+                            pins = visibleSpeedDialPins,
                             currentTrackId = state.currentTrack?.id,
                             isPlaying = state.isPlaying,
                             isResolving = state.isResolving,
@@ -9159,86 +9096,18 @@ private fun HomeScreen(
                 }
             }
             if (offlineHomeVisible) {
-                item(key = "home-offline-notice", contentType = "home-card") {
-                    HomeSectionLead(compactHome) {
-                        HomeSectionInset {
-                            HomeOfflineNotice(
-                                title = strings.offlineHomeTitle,
-                                message = strings.offlineHomeMessage,
-                                retryLabel = strings.offlineHomeRetry,
-                                onRetry = viewModel::retryHomeContent,
-                                onOpen = viewModel::openDownloadsFolder
-                            )
-                        }
-                    }
-                }
-                if (offlineContent.downloads.isNotEmpty()) {
-                    item(key = "home-offline-downloads", contentType = HOME_DENSE_SHELF_CONTENT_TYPE) {
-                        HomeSectionLead(compactHome) {
-                            HomeQuickPicksShelf(
-                                title = strings.offlineHomeDownloads,
-                                subtitle = defaultHomeSubtitle(HOME_SUBTITLE_OFFLINE_DOWNLOADS, ""),
-                                medallionKey = HOME_SUBTITLE_OFFLINE_DOWNLOADS,
-                                tracks = offlineContent.downloads,
-                                currentId = state.currentTrack?.id,
-                                isPlaying = state.isPlaying,
-                                isResolving = state.isResolving,
-                                onPlay = { track -> viewModel.playFrom(offlineContent.downloads, track) },
-                                onTrackActions = onTrackActions
-                            )
-                        }
-                    }
-                }
-                if (offlineContent.playlists.isNotEmpty()) {
-                    item(key = "home-offline-playlists-header", contentType = HOME_SECTION_HEADER_CONTENT_TYPE) {
-                        HomeSectionLead(compactHome) {
-                            HomeSectionInset { HomeSectionHeader(strings.offlineHomePlaylists, defaultHomeSubtitle(HOME_SUBTITLE_OFFLINE_PLAYLISTS, ""), medallionKey = HOME_SUBTITLE_OFFLINE_PLAYLISTS) }
-                        }
-                    }
-                    item(key = "home-offline-playlists-row", contentType = HOME_HORIZONTAL_ROW_CONTENT_TYPE) {
-                        HomeOfflinePlaylistRow(
-                            playlists = offlineContent.playlists,
-                            animationsEnabled = state.animationsEnabled,
-                            onOpen = { playlist -> viewModel.openPlaylist(playlist.id) }
-                        )
-                    }
-                }
-                if (offlineContent.favorites.isNotEmpty()) {
-                    item(key = "home-offline-favorites", contentType = HOME_DENSE_SHELF_CONTENT_TYPE) {
-                        HomeSectionLead(compactHome) {
-                            HomeQuickPicksShelf(
-                                title = strings.offlineHomeFavorites,
-                                subtitle = defaultHomeSubtitle(HOME_SUBTITLE_OFFLINE_FAVORITES, ""),
-                                medallionKey = HOME_SUBTITLE_OFFLINE_FAVORITES,
-                                tracks = offlineContent.favorites,
-                                currentId = state.currentTrack?.id,
-                                isPlaying = state.isPlaying,
-                                isResolving = state.isResolving,
-                                onPlay = { track -> viewModel.playFrom(offlineContent.favorites, track) },
-                                onTrackActions = onTrackActions
-                            )
-                        }
-                    }
-                }
-                if (offlineContent.recentlyPlayed.isNotEmpty()) {
-                    item(key = "home-offline-recent", contentType = HOME_DENSE_SHELF_CONTENT_TYPE) {
-                        HomeSectionLead(compactHome) {
-                            HomeQuickPicksShelf(
-                                title = strings.offlineHomeRecent,
-                                subtitle = defaultHomeSubtitle(HOME_SUBTITLE_OFFLINE_RECENT, ""),
-                                medallionKey = HOME_SUBTITLE_OFFLINE_RECENT,
-                                tracks = offlineContent.recentlyPlayed,
-                                currentId = state.currentTrack?.id,
-                                isPlaying = state.isPlaying,
-                                isResolving = state.isResolving,
-                                onPlay = { track -> viewModel.playFrom(offlineContent.recentlyPlayed, track) },
-                                onTrackActions = onTrackActions
-                            )
-                        }
-                    }
-                }
+                homeOfflineOrLocalSection(
+                    state = state,
+                    offlineContent = offlineContent,
+                    strings = strings,
+                    compactHome = compactHome,
+                    animationsEnabled = state.animationsEnabled,
+                    viewModel = viewModel,
+                    onTrackActions = onTrackActions
+                )
             }
 
+            if (!state.localMode) {
             if (spotlightHeroData != null && stagedSpotlight == null) {
                 item(key = "home-editorial-spotlight", contentType = "home-spotlight") {
                     spotlightHero(null, 0.dp)
@@ -9697,7 +9566,9 @@ private fun HomeScreen(
                 }
             }
 
-            if (state.homeError != null || state.playerError != null) {
+            }
+
+            if ((!state.localMode && state.homeError != null) || state.playerError != null) {
                 item(key = "home-status", contentType = "home-card") {
                     HomeSectionLead(compactHome) {
                         HomeSectionInset { StatusBlock(state) }
@@ -9862,7 +9733,22 @@ private fun StudioHomeScreen(
     val visiblePersonalTracks = homeDerivedState.personalOrbitDisplayTracks
     val chartChunks = homeDerivedState.chartChunks
     val offlineContent = homeDerivedState.offlineContent
-    val offlineHomeVisible = HomeOfflinePolicy.showOfflineHome(state.isDeviceOffline)
+    val offlineHomeVisible = HomeOfflinePolicy.showOfflineHome(state.isDeviceOffline, state.localMode)
+    val visibleSpeedDialPins = remember(
+        speedDialPins,
+        state.localMode,
+        state.localLibrary.catalog.songs,
+        state.downloads,
+        offlineContent.playlists
+    ) {
+        filterSpeedDialPinsForHome(
+            pins = speedDialPins,
+            localMode = state.localMode,
+            localSongs = state.localLibrary.catalog.songs,
+            downloads = state.downloads,
+            localPlaylists = offlineContent.playlists
+        )
+    }
     val homeContent = homeDerivedState.contentAvailability
     val homeFingerprint = homeDerivedState.contentFingerprint
     val showDeferredHomeSections by deferredSectionsRevealed
@@ -9894,7 +9780,7 @@ private fun StudioHomeScreen(
         homeAnimationsEnabled = look.homeAnimationsEnabled,
         compactHome = look.compactHome,
         showDeferredHomeSections = showDeferredHomeSections,
-        speedDialPins = speedDialPins,
+        speedDialPins = visibleSpeedDialPins,
         quickPicks = quickPicks,
         newReleases = newReleases,
         forgottenFavorites = forgottenFavorites,
@@ -10604,7 +10490,9 @@ private fun LazyListScope.studioHomeHeaderItems(
                             isResolving = state.isResolving,
                             animationsEnabled = homeAnimationsEnabled,
                             onSearch = viewModel::openSearch,
-                            onSettings = viewModel::openSettings
+                            onSettings = viewModel::openSettings,
+                            localMode = state.localMode,
+                            onToggleLocalMode = { viewModel.setLocalMode(!state.localMode) }
                         )
                     }
                 }
@@ -10624,11 +10512,13 @@ private fun LazyListScope.studioHomeHeaderItems(
                         isResolving = state.isResolving,
                         onSearch = viewModel::openSearch,
                         onSettings = viewModel::openSettings,
-                        hero = if (!LevyraIsSpotify || heroVisible) mergedStudioHero() else null,
+                        hero = if (!state.localMode && (!LevyraIsSpotify || heroVisible)) mergedStudioHero() else null,
                         topBleed = statusBarTop + homeTopPadding,
-                        onOpenZone = viewModel::openExploreZone
+                        onOpenZone = viewModel::openExploreZone,
+                        localMode = state.localMode,
+                        onToggleLocalMode = { viewModel.setLocalMode(!state.localMode) }
                     )
-                    if (homeStyle == HomeStyle.Flow && flowShortcutTracks.isNotEmpty()) {
+                    if (!state.localMode && homeStyle == HomeStyle.Flow && flowShortcutTracks.isNotEmpty()) {
                         StudioFlowShortcuts(
                             spec = styleSpec,
                             title = strings.offlineHomeRecent,
@@ -10654,6 +10544,18 @@ private fun LazyListScope.studioHomeSections(
     homeDiscovery: DiscoveryHomeHandle?
 ) {
     with(c) {
+        if (state.localMode) {
+            if (!studioLayout.isHidden(HomeSectionId.SpeedDial)) homeStudioSectionSpeedDial(c)
+            homeStudioOfflineSection(c)
+            if (state.playerError != null) {
+                item(key = "home-status", contentType = "home-card") {
+                    HomeSectionLead(compactHome) {
+                        HomeSectionInset { StatusBlock(state) }
+                    }
+                }
+            }
+            return
+        }
         var offlineEmitted = false
         var yourMusicEmitted = youtubeMusicHome == null
         homeRenderOrder.forEach { sectionId ->
@@ -10832,6 +10734,7 @@ private fun StudioHomeOverlays(c: StudioHomeContext, homeBottomInset: Dp) {
 
 private fun LazyListScope.homeStudioSectionGenreChips(c: StudioHomeContext) {
     with(c) {
+            if (!shouldShowHomeGenreChips(state.localMode)) return
             if (LevyraIsSpotify && homeStyle != HomeStyle.Original) return
             item(key = "home-genre-chips", contentType = "home-genre-chips") {
                 val chipZones = remember(strings) { homeChipZones(strings) }
@@ -11752,86 +11655,17 @@ private fun LazyListScope.homeStudioSectionCharts(c: StudioHomeContext) {
 
 private fun LazyListScope.homeStudioOfflineSection(c: StudioHomeContext) {
     with(c) {
-            if (offlineHomeVisible) {
-                item(key = "home-offline-notice", contentType = "home-card") {
-                    HomeSectionLead(compactHome) {
-                        HomeSectionInset {
-                            HomeOfflineNotice(
-                                title = strings.offlineHomeTitle,
-                                message = strings.offlineHomeMessage,
-                                retryLabel = strings.offlineHomeRetry,
-                                onRetry = viewModel::retryHomeContent,
-                                onOpen = viewModel::openDownloadsFolder
-                            )
-                        }
-                    }
-                }
-                if (offlineContent.downloads.isNotEmpty()) {
-                    item(key = "home-offline-downloads", contentType = HOME_DENSE_SHELF_CONTENT_TYPE) {
-                        HomeSectionLead(compactHome) {
-                            HomeQuickPicksShelf(
-                                title = strings.offlineHomeDownloads,
-                                subtitle = defaultHomeSubtitle(HOME_SUBTITLE_OFFLINE_DOWNLOADS, ""),
-                                medallionKey = HOME_SUBTITLE_OFFLINE_DOWNLOADS,
-                                tracks = offlineContent.downloads,
-                                currentId = state.currentTrack?.id,
-                                isPlaying = state.isPlaying,
-                                isResolving = state.isResolving,
-                                onPlay = { track -> viewModel.playFrom(offlineContent.downloads, track) },
-                                onTrackActions = onTrackActions
-                            )
-                        }
-                    }
-                }
-                if (offlineContent.playlists.isNotEmpty()) {
-                    item(key = "home-offline-playlists-header", contentType = HOME_SECTION_HEADER_CONTENT_TYPE) {
-                        HomeSectionLead(compactHome) {
-                            HomeSectionInset { HomeSectionHeader(strings.offlineHomePlaylists, defaultHomeSubtitle(HOME_SUBTITLE_OFFLINE_PLAYLISTS, ""), medallionKey = HOME_SUBTITLE_OFFLINE_PLAYLISTS) }
-                        }
-                    }
-                    item(key = "home-offline-playlists-row", contentType = HOME_HORIZONTAL_ROW_CONTENT_TYPE) {
-                        HomeOfflinePlaylistRow(
-                            playlists = offlineContent.playlists,
-                            animationsEnabled = homeAnimationsEnabled,
-                            onOpen = { playlist -> viewModel.openPlaylist(playlist.id) }
-                        )
-                    }
-                }
-                if (offlineContent.favorites.isNotEmpty()) {
-                    item(key = "home-offline-favorites", contentType = HOME_DENSE_SHELF_CONTENT_TYPE) {
-                        HomeSectionLead(compactHome) {
-                            HomeQuickPicksShelf(
-                                title = strings.offlineHomeFavorites,
-                                subtitle = defaultHomeSubtitle(HOME_SUBTITLE_OFFLINE_FAVORITES, ""),
-                                medallionKey = HOME_SUBTITLE_OFFLINE_FAVORITES,
-                                tracks = offlineContent.favorites,
-                                currentId = state.currentTrack?.id,
-                                isPlaying = state.isPlaying,
-                                isResolving = state.isResolving,
-                                onPlay = { track -> viewModel.playFrom(offlineContent.favorites, track) },
-                                onTrackActions = onTrackActions
-                            )
-                        }
-                    }
-                }
-                if (offlineContent.recentlyPlayed.isNotEmpty()) {
-                    item(key = "home-offline-recent", contentType = HOME_DENSE_SHELF_CONTENT_TYPE) {
-                        HomeSectionLead(compactHome) {
-                            HomeQuickPicksShelf(
-                                title = strings.offlineHomeRecent,
-                                subtitle = defaultHomeSubtitle(HOME_SUBTITLE_OFFLINE_RECENT, ""),
-                                medallionKey = HOME_SUBTITLE_OFFLINE_RECENT,
-                                tracks = offlineContent.recentlyPlayed,
-                                currentId = state.currentTrack?.id,
-                                isPlaying = state.isPlaying,
-                                isResolving = state.isResolving,
-                                onPlay = { track -> viewModel.playFrom(offlineContent.recentlyPlayed, track) },
-                                onTrackActions = onTrackActions
-                            )
-                        }
-                    }
-                }
-            }
+        if (offlineHomeVisible) {
+            homeOfflineOrLocalSection(
+                state = state,
+                offlineContent = offlineContent,
+                strings = strings,
+                compactHome = compactHome,
+                animationsEnabled = homeAnimationsEnabled,
+                viewModel = viewModel,
+                onTrackActions = onTrackActions
+            )
+        }
     }
 }
 
@@ -12566,7 +12400,7 @@ internal fun homeQuickAccessColumns(tracks: List<Track>): List<List<Track>> {
 }
 
 @Composable
-private fun HomeQuickPicksShelf(
+internal fun HomeQuickPicksShelf(
     title: String,
     tracks: List<Track>,
     currentId: String?,
@@ -18625,6 +18459,8 @@ private fun trimSpeed(speed: Float): String {
 @Composable
 private fun SettingsOverlay(
     onExitApplication: () -> Unit,
+    localMode: Boolean = false,
+    onLocalMode: (Boolean) -> Unit = {},
     backEnabled: Boolean,
     miniPlayerVisible: Boolean,
     animationsEnabled: Boolean,
@@ -20275,6 +20111,7 @@ private fun SettingsOverlay(
                                     }
                                 )
                             }
+                            item { com.luc4n3x.levyra.ui.settings.LocalModeSettingsPanel(localMode, onLocalMode) }
                             item { PreferLocalAudioSettingsPanel() }
                             item { com.luc4n3x.levyra.ui.settings.LiveRadioSongArtworkSettingsPanel() }
                             item { DeviceIntegrationSettingsPanel() }
@@ -21619,6 +21456,8 @@ private fun GreetingBar(
     animationsEnabled: Boolean,
     onSearch: () -> Unit,
     onSettings: () -> Unit,
+    localMode: Boolean = false,
+    onToggleLocalMode: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val strings = LocalLevyraStrings.current
@@ -21667,21 +21506,28 @@ private fun GreetingBar(
             )
         },
         trailing = {
-            if (LevyraIsDefaultSkin) DefaultHomeHeaderActions(isResolving, onSettings) else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                RewindEntry()
-                HomeHeaderIconButton(
-                    icon = Icons.Rounded.Search,
-                    contentDescription = strings.search,
-                    polygon = MaterialShapes.Cookie4Sided,
-                    onClick = onSearch
-                )
-                HomeHeaderIconButton(
-                    icon = Icons.Rounded.Settings,
-                    contentDescription = strings.settings,
-                    polygon = MaterialShapes.Cookie4Sided,
-                    loading = isResolving,
-                    onClick = onSettings
-                )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (onToggleLocalMode != null) {
+                    HomeLocalModeChip(enabled = localMode, onToggle = onToggleLocalMode)
+                }
+                if (LevyraIsDefaultSkin) {
+                    DefaultHomeHeaderActions(isResolving, onSettings)
+                } else {
+                    RewindEntry()
+                    HomeHeaderIconButton(
+                        icon = Icons.Rounded.Search,
+                        contentDescription = strings.search,
+                        polygon = MaterialShapes.Cookie4Sided,
+                        onClick = onSearch
+                    )
+                    HomeHeaderIconButton(
+                        icon = Icons.Rounded.Settings,
+                        contentDescription = strings.settings,
+                        polygon = MaterialShapes.Cookie4Sided,
+                        loading = isResolving,
+                        onClick = onSettings
+                    )
+                }
             }
         }
     )
@@ -25711,9 +25557,10 @@ private fun SearchSummary(state: LevyraUiState) {
 
 @Composable
 private fun StatusBlock(state: LevyraUiState) {
-    if (state.homeError != null || state.playerError != null) {
+    val visibleHomeError = state.homeError?.takeUnless { state.localMode }
+    if (visibleHomeError != null || state.playerError != null) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            state.homeError?.let { GlassMessage(it, LevyraOrange) }
+            visibleHomeError?.let { GlassMessage(it, LevyraOrange) }
             state.playerError?.let { GlassMessage(it, LevyraOrange) }
         }
     }

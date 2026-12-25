@@ -45,14 +45,20 @@ class HomeFeedController(
     private val libraryStore: LibraryStore,
     private val moods: MoodsRepository,
     private val videoChart: MusicVideoChart = MusicVideoChart(),
-    private val editorialPicks: EditorialPicksService? = null
+    private val editorialPicks: EditorialPicksService? = null,
+    initialLocalMode: Boolean = false,
+    private val loadCuratedShelves: suspend (languageTag: String, country: String) -> List<MoodShelf> = moods::curatedShelves,
+    private val loadTrendingVideos: suspend (region: String) -> List<Track> = videoChart::trending
 ) {
     private val state = MutableStateFlow(HomeFeedState())
     val feed: StateFlow<HomeFeedState> = state.asStateFlow()
+    private var localMode = initialLocalMode
     private var videosCountry = ""
     private var dailyKey = ""
     private var curatedRegion: Pair<String, String>? = null
     private var curatedJob: Job? = null
+    private var videosJob: Job? = null
+    private var dailyJob: Job? = null
     private var picksLoadedAtMs = 0L
     private var collectionsJob: Job? = null
     private var categoryJob: Job? = null
@@ -61,7 +67,30 @@ class HomeFeedController(
     val curatedPage: StateFlow<CuratedPageState> = curatedState.asStateFlow()
 
     @Synchronized
+    fun setLocalMode(enabled: Boolean, country: String, languageTag: String) {
+        if (enabled == localMode) return
+        localMode = enabled
+        curatedJob?.cancel()
+        curatedJob = null
+        collectionsJob?.cancel()
+        collectionsJob = null
+        categoryJob?.cancel()
+        categoryJob = null
+        videosJob?.cancel()
+        videosJob = null
+        dailyJob?.cancel()
+        dailyJob = null
+        curatedRegion = null
+        videosCountry = ""
+        dailyKey = ""
+        if (!enabled && country.isNotBlank() && languageTag.isNotBlank()) {
+            load(country, languageTag)
+        }
+    }
+
+    @Synchronized
     fun reloadCurated() {
+        if (localMode) return
         val (languageTag, country) = curatedRegion ?: return
         curatedRegion = null
         load(country, languageTag)
@@ -69,6 +98,7 @@ class HomeFeedController(
 
     @Synchronized
     fun load(country: String, languageTag: String) {
+        if (localMode) return
         val locale = languageTag to country
         if (locale != curatedRegion) {
             curatedRegion = locale
@@ -80,24 +110,27 @@ class HomeFeedController(
             state.update { it.copy(curatedShelves = emptyList()) }
             curatedJob = scope.launch {
                 val picks = async { editorialPicks?.let { service -> safely { service.cards(languageTag) } }.orEmpty() }
-                val shelves = safely { moods.curatedShelves(languageTag, country) }.orEmpty()
+                val shelves = safely { loadCuratedShelves(languageTag, country) }.orEmpty()
                 synchronized(this@HomeFeedController) {
-                    if (curatedRegion == locale) state.update { it.copy(curatedShelves = shelves) }
+                    if (!localMode && curatedRegion == locale) state.update { it.copy(curatedShelves = shelves) }
                 }
                 val loadedPicks = picks.await()
                 if (loadedPicks.isNotEmpty()) picksLoadedAtMs = System.currentTimeMillis()
                 val withPicks = withEditorialPicks(shelves, loadedPicks)
                 synchronized(this@HomeFeedController) {
-                    if (curatedRegion == locale && withPicks !== shelves) state.update { it.copy(curatedShelves = withPicks) }
+                    if (!localMode && curatedRegion == locale && withPicks !== shelves) state.update { it.copy(curatedShelves = withPicks) }
                 }
             }
         }
         val region = country.trim().uppercase().take(2).ifBlank { "US" }
         if (region != videosCountry) {
             videosCountry = region
-            scope.launch {
-                val videos = safely { videoChart.trending(region) }.orEmpty()
-                if (videosCountry == region) state.update { it.copy(videos = videos) }
+            videosJob?.cancel()
+            videosJob = scope.launch {
+                val videos = safely { loadTrendingVideos(region) }.orEmpty()
+                synchronized(this@HomeFeedController) {
+                    if (!localMode && videosCountry == region) state.update { it.copy(videos = videos) }
+                }
             }
         }
         loadDaily()
@@ -105,6 +138,7 @@ class HomeFeedController(
 
     @Synchronized
     fun refreshEditorialPicks() {
+        if (localMode) return
         val locale = curatedRegion ?: return
         val service = editorialPicks ?: return
         if (curatedJob?.isActive == true || System.currentTimeMillis() - picksLoadedAtMs < EDITORIAL_REFRESH_MS) return
@@ -113,13 +147,14 @@ class HomeFeedController(
             if (picks.isEmpty()) return@launch
             picksLoadedAtMs = System.currentTimeMillis()
             synchronized(this@HomeFeedController) {
-                if (curatedRegion == locale) state.update { it.copy(curatedShelves = refreshedEditorialPicks(it.curatedShelves, picks)) }
+                if (!localMode && curatedRegion == locale) state.update { it.copy(curatedShelves = refreshedEditorialPicks(it.curatedShelves, picks)) }
             }
         }
     }
 
     @Synchronized
     fun loadCuratedCollections(language: String, country: String) {
+        if (localMode) return
         val locale = language to country
         if (curatedRegion != locale) load(country, language)
         if (curatedState.value.collections != null || collectionsJob?.isActive == true) return
@@ -127,7 +162,7 @@ class HomeFeedController(
         collectionsJob = scope.launch {
             val collections = safely { moods.curatedCollections(language, country) }
             synchronized(this@HomeFeedController) {
-                if (curatedRegion != locale) return@synchronized
+                if (localMode || curatedRegion != locale) return@synchronized
                 curatedState.update { it.copy(collections = collections?.takeIf { it.categories.isNotEmpty() || it.decades.isNotEmpty() || it.everyday.isNotEmpty() }, loading = false) }
                 collections?.categories?.firstOrNull()?.let { selectCuratedCategory(it.params) }
             }
@@ -136,6 +171,7 @@ class HomeFeedController(
 
     @Synchronized
     fun selectCuratedCategory(params: String) {
+        if (localMode) return
         val locale = curatedRegion ?: return
         val (language, country) = locale
         val current = curatedState.value
@@ -147,7 +183,7 @@ class HomeFeedController(
         categoryJob = scope.launch {
             val playlists = safely { moods.curatedCategory(params, language, country) }.orEmpty()
             synchronized(this@HomeFeedController) {
-                if (curatedRegion != locale || curatedState.value.category != params) return@synchronized
+                if (localMode || curatedRegion != locale || curatedState.value.category != params) return@synchronized
                 if (playlists.isNotEmpty()) categories[params] = playlists
                 curatedState.update { it.copy(categoryLoading = false, playlists = playlists) }
             }
@@ -155,6 +191,7 @@ class HomeFeedController(
     }
 
     private fun loadDaily() {
+        if (localMode) return
         val library = libraryStore.current
         val excludedNames = library.excludedArtists.values.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
         val followedNames = library.followedArtists.map { it.title.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
@@ -178,7 +215,8 @@ class HomeFeedController(
         if (seeds.isEmpty() || key == dailyKey) return
         dailyKey = key
         val known = (library.history.map { it.track.id } + library.favorites.map { it.id }).toHashSet()
-        scope.launch {
+        dailyJob?.cancel()
+        dailyJob = scope.launch {
             val gate = Semaphore(SEARCH_PARALLELISM)
             val perSeed = seeds.map { seed ->
                 async {
@@ -198,7 +236,9 @@ class HomeFeedController(
             }.awaitAll()
             val interleaved = (0 until PICKS_PER_SEED).flatMap { index -> perSeed.mapNotNull { it.getOrNull(index) } }
                 .distinctBy { it.track.id }
-            if (dailyKey == key) state.update { it.copy(daily = interleaved) }
+            synchronized(this@HomeFeedController) {
+                if (!localMode && dailyKey == key) state.update { it.copy(daily = interleaved) }
+            }
         }
     }
 

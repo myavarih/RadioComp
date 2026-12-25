@@ -1099,7 +1099,9 @@ internal fun StudioHomeHeader(
     onSettings: () -> Unit,
     hero: StudioHero? = null,
     topBleed: Dp = 0.dp,
-    onOpenZone: (ExploreZone) -> Unit = {}
+    onOpenZone: (ExploreZone) -> Unit = {},
+    localMode: Boolean = false,
+    onToggleLocalMode: (() -> Unit)? = null
 ) {
     val strings = LocalLevyraStrings.current
     val greetingHour by rememberCurrentGreetingHour()
@@ -1138,7 +1140,7 @@ internal fun StudioHomeHeader(
         return
     }
     val actions: @Composable () -> Unit = {
-        StudioHeaderActions(style, isResolving, onSearch, onSettings)
+        StudioHeaderActions(style, isResolving, onSearch, onSettings, localMode, onToggleLocalMode)
     }
     val headingModifier = Modifier.clearAndSetSemantics {
         contentDescription = greeting
@@ -1232,10 +1234,20 @@ internal fun StudioHomeHeader(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun StudioHeaderActions(style: HomeStyle, isResolving: Boolean, onSearch: () -> Unit, onSettings: () -> Unit) {
+private fun StudioHeaderActions(
+    style: HomeStyle,
+    isResolving: Boolean,
+    onSearch: () -> Unit,
+    onSettings: () -> Unit,
+    localMode: Boolean = false,
+    onToggleLocalMode: (() -> Unit)? = null
+) {
     val strings = LocalLevyraStrings.current
     if (style == HomeStyle.ExpressiveMax) {
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (onToggleLocalMode != null) {
+                HomeLocalModeChip(enabled = localMode, onToggle = onToggleLocalMode)
+            }
             com.luc4n3x.levyra.ui.rewind.RewindEntry()
             FilledTonalIconButton(onClick = onSearch, shapes = IconButtonDefaults.shapes(), modifier = Modifier.size(52.dp)) {
                 Icon(Icons.Rounded.Search, contentDescription = strings.search)
@@ -1249,7 +1261,10 @@ private fun StudioHeaderActions(style: HomeStyle, isResolving: Boolean, onSearch
             }
         }
     } else {
-        Row {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (onToggleLocalMode != null) {
+                HomeLocalModeChip(enabled = localMode, onToggle = onToggleLocalMode)
+            }
             com.luc4n3x.levyra.ui.rewind.RewindEntry()
             IconButton(onClick = onSearch) {
                 Icon(Icons.Rounded.Search, contentDescription = strings.search, tint = LevyraText)
@@ -1263,7 +1278,6 @@ private fun StudioHeaderActions(style: HomeStyle, isResolving: Boolean, onSearch
             }
         }
     }
-
 }
 
 

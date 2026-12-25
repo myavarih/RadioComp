@@ -499,6 +499,14 @@
     <string name="core_local_full_tag_search_hint">Search title, artist, album, composer, lyricist, comments or tags</string>
     <string name="core_local_grant_permission">Allow access</string>
     <string name="core_local_hide_folder">Hide this folder</string>
+    <string name="core_local_mode_chip_label">Local Mode</string>
+    <string name="core_local_mode_empty_subtitle">Scan your device for audio files or turn off Local Mode to browse online music.</string>
+    <string name="core_local_mode_empty_title">No local music yet</string>
+    <string name="core_local_mode_home_message">Showing only music stored on this device. Remote feeds and streaming are paused.</string>
+    <string name="core_local_mode_scan_action">Scan local music</string>
+    <string name="core_local_mode_subtitle">Browse and play only music saved on this device</string>
+    <string name="core_local_mode_title">Local Mode</string>
+    <string name="core_local_mode_turn_off">Turn off Local Mode</string>
     <string name="core_local_on_device">On device</string>
     <string name="core_local_on_device_subtitle">The music saved on this phone, indexed by Levyra.</string>
     <string name="core_local_permission_required">Levyra needs access to your audio files to build the local library.</string>

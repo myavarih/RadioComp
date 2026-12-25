@@ -52,7 +52,9 @@ internal data class SearchSectionPage(
 }
 
 internal interface SearchBackend {
+    fun isLocalMode(): Boolean = false
     fun localCandidates(): List<LocalSearchCandidate>
+    fun playableLocalCandidates(): List<LocalSearchCandidate> = localCandidates()
     fun acceptsLocalTrack(track: Track): Boolean = true
     suspend fun suggestions(query: String, languageCode: String): SearchSuggestionBundle
     suspend fun overview(query: String, languageCode: String): SearchResults
@@ -111,13 +113,17 @@ private data class SearchRequest(
     val query: String,
     val key: String,
     val languageCode: String,
-    val nonce: Long
+    val nonce: Long,
+    val localMode: Boolean = false
 ) {
     val cacheKey: String
         get() = "$languageCode|$key"
 
+    val resultCacheKey: String
+        get() = if (localMode) "$cacheKey|local" else cacheKey
+
     val identity: String
-        get() = "$cacheKey|$nonce"
+        get() = "$resultCacheKey|$nonce"
 }
 
 private class ActiveSession(
@@ -125,8 +131,12 @@ private class ActiveSession(
     val request: SearchRequest,
     val scope: CoroutineScope,
     val trace: SearchLatencyTrace,
-    val sectionGate: Semaphore
-)
+    val sectionGate: Semaphore,
+    val localMode: Boolean = request.localMode
+) {
+    @Volatile
+    var localMatches: List<LocalSearchMatch> = emptyList()
+}
 
 internal class LevyraSearchEngine(
     private val scope: CoroutineScope,
@@ -199,10 +209,11 @@ internal class LevyraSearchEngine(
     private fun requestFor(query: String, languageCode: String, nonce: Long): SearchRequest {
         val trimmed = query.trim()
         val key = if (trimmed.length >= MIN_SEARCH_QUERY_CHARS) searchQueryKey(trimmed) else ""
+        val localMode = backend.isLocalMode()
         return if (key.isEmpty()) {
-            SearchRequest("", "", languageCode, nonce)
+            SearchRequest("", "", languageCode, nonce, localMode)
         } else {
-            SearchRequest(trimmed, key, languageCode, nonce)
+            SearchRequest(trimmed, key, languageCode, nonce, localMode)
         }
     }
 
@@ -212,7 +223,7 @@ internal class LevyraSearchEngine(
             _state.value = SearchSessionSnapshot(generation = generation)
             return
         }
-        val cachedResults = resultCache.get(request.cacheKey)
+        val cachedResults = resultCache.get(request.resultCacheKey)
         val cachedSuggestions = suggestionCache.get(request.cacheKey)
         _state.value = openingSnapshot(generation, request, cachedResults, cachedSuggestions)
         coroutineScope {
@@ -321,13 +332,16 @@ internal class LevyraSearchEngine(
 
     private suspend fun publishLocalMatches(session: ActiveSession) {
         val request = session.request
+        val localMode = session.localMode
         val matches = withContext(computeDispatcher) {
             matchLocalSearchTracks(
                 query = request.query,
-                candidates = backend.localCandidates(),
-                accept = backend::acceptsLocalTrack
+                candidates = if (localMode) backend.playableLocalCandidates() else backend.localCandidates(),
+                limit = if (localMode) LOCAL_MODE_SEARCH_RESULT_LIMIT else LOCAL_SEARCH_RESULT_LIMIT,
+                accept = if (localMode) { _ -> true } else backend::acceptsLocalTrack
             )
         }
+        if (localMode) session.localMatches = matches
         if (matches.isEmpty()) return
         if (publish(session) { it.withLocalMatches(matches) } != null) {
             session.trace.mark(SearchLatencyMark.LOCAL)
@@ -429,7 +443,7 @@ internal class LevyraSearchEngine(
         if (page.songs.isEmpty()) return
         val updated = publish(session) { it.withRegionalSongs(page.songs) } ?: return
         sideEffects.onRemoteTracks(page.songs)
-        if (updated.verified && !updated.results.isEmpty) resultCache.put(request.cacheKey, updated.results)
+        if (updated.verified && !updated.results.isEmpty) resultCache.put(request.resultCacheKey, updated.results)
     }
 
     private suspend fun fetchSection(request: SearchRequest, filter: SearchFilter, continuation: String): SearchSectionPage =
@@ -478,7 +492,7 @@ internal class LevyraSearchEngine(
         val refinement = refineSearchAlbums(query, resolvedArtists, remote::officialDiscography)
         val verified = publish(session) { it.withAlbumRefinement(refinement) } ?: return
         session.trace.mark(SearchLatencyMark.VERIFIED)
-        if (!verified.results.isEmpty) resultCache.put(session.request.cacheKey, verified.results)
+        if (!verified.results.isEmpty) resultCache.put(session.request.resultCacheKey, verified.results)
     }
 
     private suspend fun runSectionFallback(session: ActiveSession): Boolean {
@@ -602,7 +616,13 @@ internal class LevyraSearchEngine(
                 published = null
                 current
             } else {
-                transform(current).also { published = it }
+                val next = transform(current)
+                val prioritized = if (session.localMode && !next.carriedOver && session.localMatches.isNotEmpty()) {
+                    next.copy(results = prioritizeLocalSongsInSearchResults(session.localMatches, next.results))
+                } else {
+                    next
+                }
+                prioritized.also { published = it }
             }
         }
         val snapshot = published ?: return null

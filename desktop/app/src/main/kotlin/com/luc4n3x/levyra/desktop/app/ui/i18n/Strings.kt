@@ -267,6 +267,42 @@ data class LevyraStrings(
     val moreOptions: String
         get() = SharedLevyraStrings.forCode(languageCode).options
 
+    val localModeTitle: String
+        get() = SharedLevyraStrings.forCode(languageCode).localModeTitle
+
+    val localModeSubtitle: String
+        get() = SharedLevyraStrings.forCode(languageCode).localModeSubtitle
+
+    val localModeChipLabel: String
+        get() = SharedLevyraStrings.forCode(languageCode).localModeChipLabel
+
+    val localModeHomeMessage: String
+        get() = SharedLevyraStrings.forCode(languageCode).localModeHomeMessage
+
+    val localModeEmptyTitle: String
+        get() = SharedLevyraStrings.forCode(languageCode).localModeEmptyTitle
+
+    val localModeEmptySubtitle: String
+        get() = SharedLevyraStrings.forCode(languageCode).localModeEmptySubtitle
+
+    val localModeTurnOff: String
+        get() = SharedLevyraStrings.forCode(languageCode).localModeTurnOff
+
+    val localModeScanAction: String
+        get() = SharedLevyraStrings.forCode(languageCode).localModeScanAction
+
+    val offlineHomeDownloads: String
+        get() = SharedLevyraStrings.forCode(languageCode).offlineHomeDownloads
+
+    val offlineHomePlaylists: String
+        get() = SharedLevyraStrings.forCode(languageCode).offlineHomePlaylists
+
+    val offlineHomeFavorites: String
+        get() = SharedLevyraStrings.forCode(languageCode).offlineHomeFavorites
+
+    val offlineHomeRecent: String
+        get() = SharedLevyraStrings.forCode(languageCode).offlineHomeRecent
+
     fun formatPlaylistOverwriteConfirm(fileName: String): String {
         val safeName = fileName.trim().let { name ->
             if (LevyraLanguageCatalog.isRtl(languageCode) && name.isNotBlank()) "\u2068$name\u2069" else name

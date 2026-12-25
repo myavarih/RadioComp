@@ -1,11 +1,21 @@
 package com.luc4n3x.levyra.viewmodel
 
+import com.luc4n3x.levyra.data.HomeOfflineContent
+import com.luc4n3x.levyra.domain.AlbumHit
 import com.luc4n3x.levyra.domain.DownloadedTrack
 import com.luc4n3x.levyra.domain.HomeSection
 import com.luc4n3x.levyra.domain.Playlist
+import com.luc4n3x.levyra.domain.SpeedDial
 import com.luc4n3x.levyra.domain.Track
+import com.luc4n3x.levyra.ui.filterSpeedDialForLocalMode
+import com.luc4n3x.levyra.ui.i18n.LevyraStrings
+import com.luc4n3x.levyra.ui.resolveHomeNoticeSpec
+import com.luc4n3x.levyra.ui.resolveLocalModeEmptyState
+import com.luc4n3x.levyra.ui.shouldShowHomeGenreChips
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -82,6 +92,100 @@ class HomeOfflineRenderTest {
 
         assertTrue(frozen.state.isDeviceOffline)
         assertFalse(frozen.derived.offlineContent.isEmpty)
+    }
+
+    @Test
+    fun localModeOnlineUsesLocalModeBannerHidesGenreChipsAndFiltersSpeedDial() {
+        val strings = LevyraStrings.forCode("en")
+        val notice = resolveHomeNoticeSpec(
+            deviceOffline = false,
+            localMode = true,
+            strings = strings
+        )
+
+        assertNotNull(notice)
+        assertTrue(notice!!.isLocalMode)
+        assertEquals(strings.localModeTitle, notice.title)
+        assertEquals(strings.localModeHomeMessage, notice.message)
+        assertEquals(strings.localModeTurnOff, notice.actionLabel)
+        assertFalse(notice.showOpenDownloads)
+        assertFalse(notice.title.contains("offline", ignoreCase = true))
+        assertFalse(notice.message.contains("offline", ignoreCase = true))
+
+        assertFalse(shouldShowHomeGenreChips(localMode = true))
+        assertTrue(shouldShowHomeGenreChips(localMode = false))
+
+        val localTrack = track("local:1").copy(streamUrl = "content://media/external/audio/1")
+        val downloadedTrack = track("dl-track-1")
+        val remoteTrack = track("remote-only-1")
+        val localPlaylist = Playlist(
+            id = "pl-local",
+            name = "Local Mix",
+            coverUrl = "",
+            tracks = listOf(localTrack),
+            createdAt = 1L,
+            updatedAt = 2L
+        )
+        val remotePlaylist = Playlist(
+            id = "pl-remote",
+            name = "Remote Mix",
+            coverUrl = "",
+            tracks = listOf(remoteTrack),
+            createdAt = 1L,
+            updatedAt = 2L
+        )
+        val pins = listOfNotNull(
+            SpeedDial.song(localTrack, 1L),
+            SpeedDial.song(downloadedTrack, 2L),
+            SpeedDial.song(remoteTrack, 3L),
+            SpeedDial.album(AlbumHit(title = "Album", artist = "Artist", year = "2026", thumbnailUrl = "", query = "Album Artist", browseId = "MPREb_1"), 4L),
+            SpeedDial.artist(name = "Artist", browseId = "UC123", artworkUrl = "", now = 5L),
+            SpeedDial.playlist(localPlaylist, 6L),
+            SpeedDial.playlist(remotePlaylist, 7L)
+        )
+
+        val filtered = filterSpeedDialForLocalMode(
+            pins = pins,
+            localMode = true,
+            locallyPlayableIds = setOf("local:1", "pl-local"),
+            locallyPlayableIdentities = setOf("title dl-track-1|artist dl-track-1")
+        )
+
+        assertEquals(listOf("local:1", "dl-track-1", "pl-local"), filtered.map { it.targetId })
+        assertEquals(pins, filterSpeedDialForLocalMode(pins, false, emptySet(), emptySet()))
+    }
+
+    @Test
+    fun localModeEmptyContentExposesScanAndTurnOffActionsWhileOfflineHomeStaysIntact() {
+        val strings = LevyraStrings.forCode("en")
+        val emptySpec = resolveLocalModeEmptyState(
+            deviceOffline = false,
+            localMode = true,
+            offlineContent = HomeOfflineContent.Empty,
+            strings = strings
+        )
+
+        assertNotNull(emptySpec)
+        assertEquals(strings.localModeEmptyTitle, emptySpec!!.title)
+        assertEquals(strings.localModeEmptySubtitle, emptySpec.subtitle)
+        assertEquals(strings.localModeScanAction, emptySpec.scanActionLabel)
+        assertEquals(strings.localModeTurnOff, emptySpec.turnOffActionLabel)
+
+        val nonEmpty = HomeOfflineContent(localTracks = listOf(track("local:1")))
+        assertNull(resolveLocalModeEmptyState(false, true, nonEmpty, strings))
+        assertNull(resolveLocalModeEmptyState(true, false, HomeOfflineContent.Empty, strings))
+
+        val offlineNotice = resolveHomeNoticeSpec(
+            deviceOffline = true,
+            localMode = false,
+            strings = strings
+        )
+        assertNotNull(offlineNotice)
+        assertFalse(offlineNotice!!.isLocalMode)
+        assertEquals(strings.offlineHomeTitle, offlineNotice.title)
+        assertEquals(strings.offlineHomeMessage, offlineNotice.message)
+        assertEquals(strings.offlineHomeRetry, offlineNotice.actionLabel)
+        assertTrue(offlineNotice.showOpenDownloads)
     }
 
     private fun offlineState(): LevyraUiState = LevyraUiState(

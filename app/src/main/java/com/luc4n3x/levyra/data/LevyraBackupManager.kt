@@ -1163,6 +1163,7 @@ class LevyraBackupManager(private val context: Context) {
             .put("sponsorBlock", snapshot.sponsorBlock)
             .put("skipSilence", snapshot.skipSilence)
             .put("preferLocalAudio", snapshot.preferLocalAudio)
+            .putBackupLocalMode(snapshot.localMode)
             .put("audioQuality", snapshot.audioQuality)
             .put("highQualityAudioMode", snapshot.highQualityAudioMode.storageValue)
             .put("qobuzEnabled", snapshot.qobuzEnabled)
@@ -1217,6 +1218,7 @@ class LevyraBackupManager(private val context: Context) {
             sponsorBlock = json.optBoolean("sponsorBlock", true),
             skipSilence = json.optBoolean("skipSilence", false),
             preferLocalAudio = json.optBoolean("preferLocalAudio", true),
+            localMode = backupLocalModeFromJson(json),
             audioQuality = backupAudioQualityFromJson(json),
             highQualityAudioMode = HighQualityAudioMode.fromStorage(
                 json.optString("highQualityAudioMode", HighQualityAudioMode.DEFAULT.storageValue)
@@ -1958,6 +1960,12 @@ internal fun JSONObject.putBackupThemeAccent(value: Int): JSONObject =
 
 internal fun backupThemeAccentFromJson(json: JSONObject): Int =
     json.optInt("themeAccent", 0)
+
+internal fun JSONObject.putBackupLocalMode(value: Boolean): JSONObject =
+    put("localMode", value)
+
+internal fun backupLocalModeFromJson(json: JSONObject): Boolean =
+    json.optBoolean("localMode", false)
 
 internal fun backupAmbientSettingsToJson(value: LevyraAmbientSettings): JSONObject = JSONObject()
     .put("brightness", value.brightness.toDouble())
