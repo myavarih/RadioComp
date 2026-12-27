@@ -8,6 +8,7 @@ import com.luc4n3x.levyra.domain.Playlist
 import com.luc4n3x.levyra.domain.SpeedDial
 import com.luc4n3x.levyra.domain.Track
 import com.luc4n3x.levyra.ui.filterSpeedDialForLocalMode
+import com.luc4n3x.levyra.ui.filterSpeedDialPinsForHome
 import com.luc4n3x.levyra.ui.i18n.LevyraStrings
 import com.luc4n3x.levyra.ui.resolveHomeNoticeSpec
 import com.luc4n3x.levyra.ui.resolveLocalModeEmptyState
@@ -186,6 +187,111 @@ class HomeOfflineRenderTest {
         assertEquals(strings.offlineHomeMessage, offlineNotice.message)
         assertEquals(strings.offlineHomeRetry, offlineNotice.actionLabel)
         assertTrue(offlineNotice.showOpenDownloads)
+    }
+
+    @Test
+    fun offlineAndLocalModeTogetherPrioritizeLocalModeNoticeAndEmptyState() {
+        val strings = LevyraStrings.forCode("en")
+        val notice = resolveHomeNoticeSpec(
+            deviceOffline = true,
+            localMode = true,
+            strings = strings
+        )
+
+        assertNotNull(notice)
+        assertTrue(notice!!.isLocalMode)
+        assertEquals(strings.localModeTitle, notice.title)
+        assertEquals(strings.localModeTurnOff, notice.actionLabel)
+        assertFalse(notice.showOpenDownloads)
+
+        val emptySpec = resolveLocalModeEmptyState(
+            deviceOffline = true,
+            localMode = true,
+            offlineContent = HomeOfflineContent.Empty,
+            strings = strings
+        )
+        assertNotNull(emptySpec)
+        assertEquals(strings.localModeEmptyTitle, emptySpec!!.title)
+    }
+
+    @Test
+    fun onlineWithoutLocalModeShowsNoHomeNotice() {
+        val strings = LevyraStrings.forCode("en")
+        assertNull(resolveHomeNoticeSpec(deviceOffline = false, localMode = false, strings = strings))
+    }
+
+    @Test
+    fun filterSpeedDialPinsForHomeIgnoresUnplayableEntriesAndAcceptsDirectLocalUris() {
+        val unplayableLocal = track("loc-bad").copy(streamUrl = "   ")
+        val directFileTrack = track("direct-file").copy(streamUrl = "file:///storage/emulated/0/Music/direct.flac")
+        val remoteMetaMatch = track("remote-id-1").copy(title = "Saved Song", artist = "Saved Artist")
+        val unplayableDownload = download().copy(id = 2L, trackId = "dl-bad", title = "Broken", artist = "Artist", uri = "   ")
+        val validDownload = download().copy(id = 3L, trackId = "dl-valid", title = "  saved song ", artist = "SAVED ARTIST")
+        val localPlaylist = Playlist(
+            id = "pl-local",
+            name = "Local Mix",
+            coverUrl = "",
+            tracks = listOf(directFileTrack),
+            createdAt = 1L,
+            updatedAt = 2L
+        )
+        val remotePlaylist = Playlist(
+            id = "pl-remote",
+            name = "Cloud Mix",
+            coverUrl = "",
+            tracks = listOf(track("remote-only")),
+            createdAt = 1L,
+            updatedAt = 2L
+        )
+
+        val pins = listOfNotNull(
+            SpeedDial.song(unplayableLocal, 1L),
+            SpeedDial.song(directFileTrack, 2L),
+            SpeedDial.song(remoteMetaMatch, 3L),
+            SpeedDial.song(track("dl-bad"), 4L),
+            SpeedDial.playlist(localPlaylist, 5L),
+            SpeedDial.playlist(remotePlaylist, 6L),
+            SpeedDial.artist(name = "Artist", browseId = "UC999", artworkUrl = "", now = 7L)
+        )
+
+        val filtered = filterSpeedDialPinsForHome(
+            pins = pins,
+            localMode = true,
+            localSongs = listOf(unplayableLocal),
+            downloads = listOf(unplayableDownload, validDownload),
+            localPlaylists = listOf(localPlaylist)
+        )
+
+        assertEquals(listOf("direct-file", "remote-id-1", "pl-local"), filtered.map { it.targetId })
+    }
+
+    @Test
+    fun homeRenderSnapshotReactsToLocalModeToggleIncludingWhenFrozen() {
+        val onlineStandard = offlineState().copy(isDeviceOffline = false).withLocalMode(false)
+        val onlineLocalMode = onlineStandard.withLocalMode(true)
+
+        val standardSnapshot = buildHomeRenderSnapshot(onlineStandard)
+        val localSnapshot = buildHomeRenderSnapshot(onlineLocalMode, standardSnapshot)
+
+        assertTrue(standardSnapshot.derived.offlineContent.isEmpty)
+        assertFalse(localSnapshot.derived.offlineContent.isEmpty)
+        assertFalse(sameHomeRenderSnapshot(standardSnapshot, localSnapshot))
+
+        val frozenToLocal = buildStableHomeRenderSnapshot(
+            state = onlineLocalMode,
+            previous = standardSnapshot,
+            freezeContent = true
+        )
+        assertTrue(frozenToLocal.state.localMode)
+        assertFalse(frozenToLocal.derived.offlineContent.isEmpty)
+
+        val frozenBackToStandard = buildStableHomeRenderSnapshot(
+            state = onlineStandard,
+            previous = frozenToLocal,
+            freezeContent = true
+        )
+        assertFalse(frozenBackToStandard.state.localMode)
+        assertTrue(frozenBackToStandard.derived.offlineContent.isEmpty)
     }
 
     private fun offlineState(): LevyraUiState = LevyraUiState(

@@ -189,4 +189,137 @@ class CatalogControllerLocalModeTest {
 
         assertEquals(listOf("yt-1"), controller.search.value.page.tracks.map { it.id })
     }
+
+    @Test
+    fun localModeSongsSurfacesErrorWhenRemoteFailsAndNoLocalMatchesExist() = runTest {
+        val paths = AppPaths(temporary.newFolder().toPath()).prepare()
+        val libraryStore = LibraryStore.create(paths)
+        val unrelatedLocal = Track(
+            id = "local:1",
+            title = "Midnight City",
+            artist = "M83",
+            videoUrl = "",
+            offlinePath = "/music/midnight.flac"
+        )
+
+        val controller = CatalogController(
+            scope = backgroundScope,
+            catalog = CatalogRepository(),
+            libraryStore = libraryStore,
+            isLocalMode = { true },
+            localTracksProvider = { listOf(unrelatedLocal) },
+            searchCatalog = { _, _ -> throw java.io.IOException("Offline") },
+            computeDispatcher = kotlinx.coroutines.test.StandardTestDispatcher(testScheduler)
+        )
+
+        controller.submit("nonexistent song")
+        runCurrent()
+
+        assertTrue(controller.search.value.page.tracks.isEmpty())
+        assertEquals(false, controller.search.value.loading)
+        assertEquals("Offline", controller.search.value.error)
+    }
+
+    @Test
+    fun localModeSongsNormalizesDiacriticsRanksMatchesAndDeduplicatesLocalEntries() = runTest {
+        val paths = AppPaths(temporary.newFolder().toPath()).prepare()
+        val libraryStore = LibraryStore.create(paths)
+        val blankTitle = Track(
+            id = "local:blank",
+            title = "   ",
+            artist = "Cafe Artist",
+            videoUrl = "",
+            offlinePath = "/music/blank.flac"
+        )
+        val artistOnlyMatch = Track(
+            id = "local:artist",
+            title = "Morning Brew",
+            artist = "Café Tacvba",
+            videoUrl = "",
+            offlinePath = "/music/morning.flac"
+        )
+        val prefixMatch = Track(
+            id = "local:prefix",
+            title = "Café del Mar",
+            artist = "Energy 52",
+            videoUrl = "",
+            offlinePath = "/music/prefix.flac"
+        )
+        val exactMatch = Track(
+            id = "local:exact",
+            title = "Café",
+            artist = "Artist",
+            videoUrl = "",
+            offlinePath = "/music/exact.flac"
+        )
+        val duplicateExactByMeta = Track(
+            id = "local:exact-dup",
+            title = "cafe!",
+            artist = "artist",
+            videoUrl = "",
+            offlinePath = "/music/exact-dup.flac"
+        )
+
+        val controller = CatalogController(
+            scope = backgroundScope,
+            catalog = CatalogRepository(),
+            libraryStore = libraryStore,
+            isLocalMode = { true },
+            localTracksProvider = { listOf(blankTitle, artistOnlyMatch, prefixMatch, exactMatch, duplicateExactByMeta) },
+            searchCatalog = { _, _ -> CatalogPage() },
+            computeDispatcher = kotlinx.coroutines.test.StandardTestDispatcher(testScheduler)
+        )
+
+        controller.submit("cafe")
+        runCurrent()
+
+        assertEquals(
+            listOf("local:exact", "local:prefix", "local:artist"),
+            controller.search.value.page.tracks.map { it.id }
+        )
+    }
+
+    @Test
+    fun localModeDynamicToggleSwitchesSearchBehaviorBetweenQueries() = runTest {
+        val paths = AppPaths(temporary.newFolder().toPath()).prepare()
+        val libraryStore = LibraryStore.create(paths)
+        var localModeEnabled = true
+        val localTrack = Track(
+            id = "local:1",
+            title = "Get Lucky",
+            artist = "Daft Punk",
+            videoUrl = "",
+            offlinePath = "/music/get-lucky.flac"
+        )
+        val remoteTrack = Track(
+            id = "yt-1",
+            title = "Get Lucky (Radio Edit)",
+            artist = "Daft Punk",
+            videoUrl = "https://music.youtube.com/watch?v=yt-1"
+        )
+
+        val controller = CatalogController(
+            scope = backgroundScope,
+            catalog = CatalogRepository(),
+            libraryStore = libraryStore,
+            isLocalMode = { localModeEnabled },
+            localTracksProvider = { listOf(localTrack) },
+            searchCatalog = { _, _ -> CatalogPage(tracks = listOf(remoteTrack)) },
+            computeDispatcher = kotlinx.coroutines.test.StandardTestDispatcher(testScheduler)
+        )
+
+        controller.submit("get lucky")
+        runCurrent()
+        assertEquals(listOf("local:1", "yt-1"), controller.search.value.page.tracks.map { it.id })
+
+        localModeEnabled = false
+        controller.submit("get lucky")
+        runCurrent()
+        assertEquals(listOf("yt-1"), controller.search.value.page.tracks.map { it.id })
+
+        localModeEnabled = true
+        controller.submit("get lucky")
+        runCurrent()
+        assertEquals(listOf("local:1", "yt-1"), controller.search.value.page.tracks.map { it.id })
+    }
 }

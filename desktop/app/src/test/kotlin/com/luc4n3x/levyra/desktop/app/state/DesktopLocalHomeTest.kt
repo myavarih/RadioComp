@@ -222,4 +222,153 @@ class DesktopLocalHomeTest {
             )
         )
     }
+
+    @Test
+    fun builderReturnsEmptyWhenAllTracksLackOfflinePathAndEnforcesBounds() {
+        val remoteOnly = Track(
+            id = "yt-remote-1",
+            title = "Cloud Track",
+            artist = "Cloud Artist",
+            videoUrl = "https://music.youtube.com/watch?v=yt-remote-1"
+        )
+        val emptyContent = DesktopLocalHomeBuilder.build(
+            localTracks = listOf(remoteOnly),
+            downloads = listOf(remoteOnly),
+            playlists = listOf(LocalPlaylist("pl-1", "Remote", createdAt = 1L, tracks = listOf(remoteOnly))),
+            favorites = listOf(remoteOnly),
+            recentlyPlayed = listOf(remoteOnly)
+        )
+        assertTrue(emptyContent.isEmpty)
+
+        val localTracks = (1..35).map { index ->
+            Track(
+                id = "local:$index",
+                title = "Local $index",
+                artist = "Artist $index",
+                videoUrl = "",
+                offlinePath = "/music/local-$index.flac"
+            )
+        }
+        val downloads = (1..35).map { index ->
+            Track(
+                id = "dl:$index",
+                title = "Download $index",
+                artist = "Artist $index",
+                videoUrl = "https://music.youtube.com/watch?v=dl$index",
+                offlinePath = "/downloads/dl-$index.m4a"
+            )
+        }
+        val playlists = (1..20).map { index ->
+            LocalPlaylist("pl-$index", "Playlist $index", createdAt = index.toLong(), tracks = listOf(localTracks.first()))
+        }
+
+        val bounded = DesktopLocalHomeBuilder.build(
+            localTracks = localTracks,
+            downloads = downloads,
+            playlists = playlists,
+            favorites = localTracks,
+            recentlyPlayed = localTracks
+        )
+
+        assertEquals(DesktopLocalHomeBuilder.SHELF_LIMIT, bounded.localTracks.size)
+        assertEquals(DesktopLocalHomeBuilder.SHELF_LIMIT, bounded.downloads.size)
+        assertEquals(DesktopLocalHomeBuilder.SHELF_LIMIT, bounded.favorites.size)
+        assertEquals(DesktopLocalHomeBuilder.SHELF_LIMIT, bounded.recentlyPlayed.size)
+        assertEquals(DesktopLocalHomeBuilder.PLAYLIST_LIMIT, bounded.playlists.size)
+    }
+
+    @Test
+    fun builderBackfillsOfflineMetadataWithoutOverwritingExistingLabel() {
+        val localSource = Track(
+            id = "local:1",
+            title = "Midnight City",
+            artist = "M83",
+            videoUrl = "",
+            offlinePath = "/music/midnight.flac",
+            offlineMediaLabel = "FLAC"
+        )
+        val favoriteMissingLabel = Track(
+            id = "yt-remote-fav",
+            title = "midnight city",
+            artist = "m83",
+            videoUrl = "https://music.youtube.com/watch?v=yt-remote-fav"
+        )
+        val recentWithExistingLabel = Track(
+            id = "yt-remote-rec",
+            title = "Midnight City",
+            artist = "M83",
+            videoUrl = "https://music.youtube.com/watch?v=yt-remote-rec",
+            offlineMediaLabel = "ALAC"
+        )
+
+        val content = DesktopLocalHomeBuilder.build(
+            localTracks = listOf(localSource),
+            downloads = emptyList(),
+            playlists = emptyList(),
+            favorites = listOf(favoriteMissingLabel),
+            recentlyPlayed = listOf(recentWithExistingLabel)
+        )
+
+        assertEquals("/music/midnight.flac", content.favorites.single().offlinePath)
+        assertEquals("FLAC", content.favorites.single().offlineMediaLabel)
+        assertEquals("/music/midnight.flac", content.recentlyPlayed.single().offlinePath)
+        assertEquals("ALAC", content.recentlyPlayed.single().offlineMediaLabel)
+    }
+
+    @Test
+    fun speedDialFilterHandlesEmptyPinsAndBlankPlaylistIds() {
+        assertTrue(filterSpeedDialForLocalMode(emptyList(), localMode = true, localPlaylistIds = setOf("pl-1")).isEmpty())
+
+        val blankPlaylist = CollectionRef("   ", "Blank", url = "", kind = CollectionKind.PLAYLIST)
+        val validPlaylist = CollectionRef("pl-1", "Valid", url = "", kind = CollectionKind.PLAYLIST)
+        val albumPin = CollectionRef("alb-1", "Album", url = "", kind = CollectionKind.ALBUM)
+
+        val filtered = filterSpeedDialForLocalMode(
+            pins = listOf(blankPlaylist, validPlaylist, albumPin),
+            localMode = true,
+            localPlaylistIds = setOf("", "pl-1")
+        )
+        assertEquals(listOf("pl-1"), filtered.map { it.id })
+    }
+
+    @Test
+    fun homeFeedControllerLocalModeIdempotencyAndBlankLocaleGuard() = runTest {
+        val paths = AppPaths(temporary.newFolder().toPath()).prepare()
+        val libraryStore = LibraryStore.create(paths)
+        val curatedCalls = AtomicInteger(0)
+        val videoCalls = AtomicInteger(0)
+
+        val controller = HomeFeedController(
+            scope = backgroundScope,
+            catalog = CatalogRepository(),
+            libraryStore = libraryStore,
+            moods = MoodsRepository(),
+            initialLocalMode = true,
+            loadCuratedShelves = { _, _ ->
+                curatedCalls.incrementAndGet()
+                listOf(MoodShelf("Focus", listOf(MoodPlaylist("p1", "Deep Focus", "", ""))))
+            },
+            loadTrendingVideos = { _ ->
+                videoCalls.incrementAndGet()
+                listOf(Track("v1", "Video", "Artist", videoUrl = "https://youtube.com/watch?v=v1"))
+            }
+        )
+
+        controller.setLocalMode(enabled = true, country = "US", languageTag = "en")
+        controller.load(country = "US", languageTag = "en")
+        controller.reloadCurated()
+        runCurrent()
+        assertEquals(0, curatedCalls.get())
+        assertEquals(0, videoCalls.get())
+
+        controller.setLocalMode(enabled = false, country = "", languageTag = "en")
+        runCurrent()
+        assertEquals(0, curatedCalls.get())
+        assertEquals(0, videoCalls.get())
+
+        controller.load(country = "US", languageTag = "en")
+        runCurrent()
+        assertEquals(1, curatedCalls.get())
+        assertEquals(1, videoCalls.get())
+    }
 }

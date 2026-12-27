@@ -320,6 +320,126 @@ class HomeOfflineExperienceTest {
         assertEquals(listOf("remote-rec"), content.recentlyPlayed.map { it.id })
     }
 
+    @Test
+    fun offlineAndLocalModeCombinedAppliesLocalModeFilteringAndBlocksRemoteRefresh() {
+        assertTrue(HomeOfflinePolicy.showOfflineHome(deviceOffline = true, localMode = true))
+        assertFalse(HomeOfflinePolicy.shouldAttemptRemoteRefresh(deviceOffline = true, localMode = true))
+        assertFalse(HomeOfflinePolicy.remoteLoading(requested = true, deviceOffline = true, localMode = true))
+        assertNull(HomeOfflinePolicy.homeErrorAfterRemoteFailure(deviceOffline = true, fallback = "err", localMode = true))
+
+        val localTrack = track("loc1", "Motion", "Radiohead").copy(streamUrl = "content://media/external/audio/1")
+        val remoteOnly = track("remote1", "Cloud Song", "Cloud Artist")
+        val content = HomeOfflineContentBuilder.build(
+            deviceOffline = true,
+            localMode = true,
+            localSongs = listOf(localTrack),
+            downloads = emptyList(),
+            playlists = emptyList(),
+            favorites = listOf(remoteOnly, localTrack),
+            recentListens = listOf(remoteOnly),
+            artworkPool = emptyList()
+        )
+
+        assertEquals(listOf("loc1"), content.localTracks.map { it.id })
+        assertEquals(listOf("loc1"), content.favorites.map { it.id })
+        assertTrue(content.recentlyPlayed.isEmpty())
+    }
+
+    @Test
+    fun localModeSkipsWhitespaceUrisAndResolvesBlankTrackIdDownloadsByNormalizedMetadata() {
+        val whitespaceLocal = track("loc-bad", "Broken Local", "Artist").copy(streamUrl = "   \t  ")
+        val whitespaceDownload = download(1L, "dl-bad", "Broken DL", "Artist").copy(uri = "   ")
+        val blankIdDownload = download(7L, "", "  Fade  ", "  KANYE ")
+        val remoteFavorite = track("remote-id", "fade", "kanye").copy(
+            streamUrl = "https://example.com/stream",
+            videoUrl = "https://music.youtube.com/watch?v=remote-id",
+            thumbnailUrl = "",
+            largeThumbnailUrl = ""
+        )
+        val artworkSource = track("art-1", "Fade", "Kanye")
+
+        val content = HomeOfflineContentBuilder.build(
+            deviceOffline = false,
+            localMode = true,
+            localSongs = listOf(whitespaceLocal),
+            downloads = listOf(whitespaceDownload, blankIdDownload),
+            playlists = emptyList(),
+            favorites = listOf(remoteFavorite),
+            recentListens = emptyList(),
+            artworkPool = listOf(artworkSource)
+        )
+
+        assertTrue(content.localTracks.isEmpty())
+        assertEquals(listOf("offline-7"), content.downloads.map { it.id })
+        val resolvedFav = content.favorites.single()
+        assertEquals("content://levyra/7", resolvedFav.streamUrl)
+        assertEquals("", resolvedFav.videoUrl)
+        assertEquals(artworkSource.thumbnailUrl, resolvedFav.thumbnailUrl)
+        assertEquals(artworkSource.largeThumbnailUrl, resolvedFav.largeThumbnailUrl)
+    }
+
+    @Test
+    fun localModePreservesDirectFileAndPathStreamUrisWithoutOverwriting() {
+        val fileTrack = track("loc-file", "Local File", "Artist").copy(
+            streamUrl = "file:///storage/emulated/0/Music/local.flac",
+            videoUrl = ""
+        )
+        val pathTrack = track("loc-path", "Path File", "Artist").copy(
+            streamUrl = "/storage/emulated/0/Music/path.mp3",
+            videoUrl = ""
+        )
+        val downloadWithSameMeta = download(1L, "dl-1", "Local File", "Artist")
+
+        val content = HomeOfflineContentBuilder.build(
+            deviceOffline = false,
+            localMode = true,
+            localSongs = listOf(fileTrack, pathTrack),
+            downloads = listOf(downloadWithSameMeta),
+            playlists = emptyList(),
+            favorites = listOf(fileTrack, pathTrack),
+            recentListens = emptyList(),
+            artworkPool = emptyList()
+        )
+
+        assertEquals(listOf("loc-file", "loc-path"), content.favorites.map { it.id })
+        assertEquals("file:///storage/emulated/0/Music/local.flac", content.favorites[0].streamUrl)
+        assertEquals("/storage/emulated/0/Music/path.mp3", content.favorites[1].streamUrl)
+    }
+
+    @Test
+    fun localModeHidesHiddenPlaylistsAndEnforcesShelfAndPlaylistBounds() {
+        val localSongs = (1..40).map { index ->
+            track("loc-$index", "Local $index", "Artist $index").copy(
+                streamUrl = "content://media/external/audio/$index"
+            )
+        }
+        val downloads = (1..40).map { index ->
+            download(index.toLong(), "dl-$index", "Download $index", "Artist $index")
+        }
+        val hiddenPlaylist = playlist("hidden", listOf(localSongs.first())).copy(hidden = true)
+        val visiblePlaylists = (1..20).map { index ->
+            playlist("pl-$index", listOf(localSongs.first()))
+        }
+
+        val content = HomeOfflineContentBuilder.build(
+            deviceOffline = false,
+            localMode = true,
+            localSongs = localSongs,
+            downloads = downloads,
+            playlists = listOf(hiddenPlaylist) + visiblePlaylists,
+            favorites = localSongs,
+            recentListens = localSongs,
+            artworkPool = emptyList()
+        )
+
+        assertEquals(HomeOfflineContentBuilder.SHELF_LIMIT, content.localTracks.size)
+        assertEquals(HomeOfflineContentBuilder.SHELF_LIMIT, content.downloads.size)
+        assertEquals(HomeOfflineContentBuilder.SHELF_LIMIT, content.favorites.size)
+        assertEquals(HomeOfflineContentBuilder.SHELF_LIMIT, content.recentlyPlayed.size)
+        assertEquals(HomeOfflineContentBuilder.PLAYLIST_LIMIT, content.playlists.size)
+        assertTrue(content.playlists.none { it.id == "hidden" })
+    }
+
     private fun download(id: Long, trackId: String, title: String, artist: String): DownloadedTrack = DownloadedTrack(
         id = id,
         trackId = trackId,

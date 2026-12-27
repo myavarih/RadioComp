@@ -16,7 +16,10 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
 import java.util.concurrent.Executors
 
 class LocalModeSearchMergeTest {
@@ -258,6 +261,89 @@ class LocalModeSearchMergeTest {
 
             assertEquals("rem11111111", settled.results.topTrack?.id)
             assertEquals(listOf("rem11111111"), settled.results.songs.map { it.id })
+        } finally {
+            scope.cancel()
+            dispatcher.close()
+        }
+    }
+
+    @Test
+    fun `prioritizeLocalSongsInSearchResults returns original results when local matches are empty`() {
+        val remoteSong = searchTestTrack("rem12345678", "Midnight Sky", "Miley Cyrus")
+        val original = SearchResults(topTrack = remoteSong, songs = listOf(remoteSong))
+
+        val merged = prioritizeLocalSongsInSearchResults(emptyList(), original)
+
+        assertEquals(original, merged)
+    }
+
+    @Test
+    fun `prioritizeLocalSongsInSearchResults deduplicates local matches and keeps null topTrack for weak matches`() {
+        val firstLocal = searchTestTrack("local:1", "Midnight City", "M83").copy(
+            streamUrl = "content://media/external/audio/media/1",
+            source = "Offline"
+        )
+        val duplicateLocal = searchTestTrack("LOCAL:1", "Midnight City", "M83").copy(
+            streamUrl = "file:///storage/emulated/0/Music/midnight.m4a",
+            source = "Offline"
+        )
+        val remoteSong = searchTestTrack("rem12345678", "Midnight Drive", "Kavinsky")
+
+        val merged = prioritizeLocalSongsInSearchResults(
+            localMatches = listOf(
+                LocalSearchMatch(firstLocal, score = 700, strong = false),
+                LocalSearchMatch(duplicateLocal, score = 690, strong = false)
+            ),
+            results = SearchResults(topTrack = null, songs = listOf(remoteSong))
+        )
+
+        assertNull(merged.topTrack)
+        assertEquals(listOf("local:1", "rem12345678"), merged.songs.map { it.id })
+        assertEquals("content://media/external/audio/media/1", merged.songs.first().streamUrl)
+    }
+
+    @Test
+    fun `search engine in local mode falls back to playable local tracks when remote overview fails offline`() = runBlocking {
+        val dispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+        val scope = CoroutineScope(SupervisorJob() + dispatcher)
+        try {
+            val localTrack = searchTestTrack("local:300", "Hello", "Adele").copy(
+                streamUrl = "content://media/external/audio/media/300",
+                videoUrl = "",
+                source = "Offline"
+            )
+            val backend = object : SearchBackend {
+                override fun isLocalMode(): Boolean = true
+                override fun localCandidates(): List<LocalSearchCandidate> = emptyList()
+                override fun playableLocalCandidates(): List<LocalSearchCandidate> =
+                    listOf(LocalSearchCandidate(localTrack, LocalSearchAffinity.LOCAL_MEDIA))
+                override fun acceptsLocalTrack(track: Track): Boolean = false
+                override suspend fun suggestions(query: String, languageCode: String) = throw IOException("Offline")
+                override suspend fun overview(query: String, languageCode: String): SearchResults = throw IOException("Offline")
+                override suspend fun section(
+                    filter: SearchFilter,
+                    query: String,
+                    languageCode: String,
+                    continuation: String
+                ): SearchSectionPage = throw IOException("Offline")
+                override suspend fun exactArtist(query: String): ArtistHit? = null
+                override suspend fun officialArtists(candidates: List<ArtistHit>): List<ArtistHit> = emptyList()
+                override suspend fun officialDiscography(artist: ArtistHit): SearchArtistDiscography? = null
+                override fun overviewHedgeDelayMs(): Long = 60_000L
+            }
+            val engine = LevyraSearchEngine(
+                scope = scope,
+                backend = backend,
+                computeDispatcher = dispatcher,
+                timing = SearchTiming(typingDebounceMs = 0L, suggestionWaitCapMs = 5_000L, prefetchDelayMs = 0L)
+            )
+
+            engine.submit("hello", "en")
+            val settled = withTimeout(5_000L) { engine.state.first { it.queryKey == "hello" && it.settled } }
+
+            assertEquals("local:300", settled.results.topTrack?.id)
+            assertEquals(listOf("local:300"), settled.results.songs.map { it.id })
+            assertTrue(settled.results.albums.isEmpty())
         } finally {
             scope.cancel()
             dispatcher.close()
