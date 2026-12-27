@@ -115,6 +115,7 @@ object TrackRatingsStore {
             _ratings.value = activeRatingsOf(ratingRecords)
             persistLocked(context.applicationContext, ratingRecords)
         }
+        com.luc4n3x.levyra.data.network.CloudflareStatsSync.recordRatingChanged(context)
     }
 
     fun putBulkRatings(context: Context, entries: Map<String, Int>, updatedAt: Long = System.currentTimeMillis()) {
@@ -130,6 +131,7 @@ object TrackRatingsStore {
             _ratings.value = activeRatingsOf(ratingRecords)
             persistLocked(context.applicationContext, ratingRecords)
         }
+        com.luc4n3x.levyra.data.network.CloudflareStatsSync.recordRatingChanged(context)
     }
 
     fun snapshotWithTimestamps(context: Context): Map<String, RatingRecord> {

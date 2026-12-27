@@ -187,6 +187,11 @@ class FavoritesStore(context: Context) {
             generation = generation,
             values = entities.associate { it.id to it.createdAt }
         )
+        val newIds = entities.mapTo(hashSetOf()) { it.id }
+        val changedIds = (existingTimestamps.keys - newIds) + (newIds - existingTimestamps.keys)
+        if (changedIds.isNotEmpty()) {
+            com.luc4n3x.levyra.data.network.CloudflareStatsSync.recordFavoriteChanges(appContext, changedIds, now)
+        }
     }
 
     private fun loadLegacyForMigration(): List<Track>? {

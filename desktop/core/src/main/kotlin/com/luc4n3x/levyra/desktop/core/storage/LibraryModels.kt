@@ -35,6 +35,9 @@ data class LibraryData(
     val ratings: Map<String, Int> = emptyMap(),
     val ratingUpdatedAt: Map<String, Long> = emptyMap(),
     val favoriteUpdatedAt: Map<String, Long> = emptyMap(),
+    val deletedPlaylists: Map<String, Long> = emptyMap(),
+    val followedArtistUpdatedAt: Map<String, Long> = emptyMap(),
+    val excludedArtistUpdatedAt: Map<String, Long> = emptyMap(),
     val deviceId: String = "",
     val localDevicePlays: Map<String, Int> = emptyMap(),
     val basePlayCounts: Map<String, Int> = emptyMap()

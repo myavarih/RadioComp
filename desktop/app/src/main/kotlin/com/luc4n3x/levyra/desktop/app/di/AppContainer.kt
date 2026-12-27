@@ -59,7 +59,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 class AppContainer {
     val paths: AppPaths = AppPaths.default()
@@ -289,27 +293,51 @@ class AppContainer {
 
     val unisonClient = com.luc4n3x.levyra.desktop.core.unison.DesktopRemoteUnisonClient(scope)
 
-    suspend fun syncCloudStatsNow(): com.luc4n3x.levyra.desktop.core.sync.CloudSyncResult {
-        val current = settingsStore.current
-        val result = com.luc4n3x.levyra.desktop.core.sync.CloudflareStatsSyncEngine.syncNow(
-            workerBaseUrl = current.cloudflareWorkerUrl,
-            token = current.cloudflareWorkerToken,
-            syncId = current.cloudSyncId,
-            localLibrary = libraryStore.current
-        )
-        val remoteSnapshot = result.remoteSnapshot
-        val merged = result.mergedLibrary
-        if (result.ok && remoteSnapshot != null) {
-            libraryStore.applyMergedLibraryTransform { latest ->
-                com.luc4n3x.levyra.desktop.core.sync.CloudflareStatsSyncEngine.mergeSnapshotIntoLibrary(latest, remoteSnapshot)
-            }
-            settingsStore.update { it.copy(cloudSyncLastSyncedAt = result.syncedAt) }
-        } else if (result.ok && merged != null) {
-            libraryStore.applyMergedLibrary(merged)
-            settingsStore.update { it.copy(cloudSyncLastSyncedAt = result.syncedAt) }
-        }
-        return result
+    private val cloudSyncMutex = kotlinx.coroutines.sync.Mutex()
+    private val cloudSyncDirty = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val applyingRemoteSync = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    private fun isCloudSyncConfigured(): Boolean {
+        val s = settingsStore.current
+        return s.cloudSyncEnabled &&
+            s.cloudflareWorkerUrl.trim().startsWith("https://") &&
+            com.luc4n3x.levyra.desktop.core.sync.CloudflareStatsSyncEngine.isValidSyncId(s.cloudSyncId)
     }
+
+    suspend fun syncCloudStatsNow(): com.luc4n3x.levyra.desktop.core.sync.CloudSyncResult =
+        cloudSyncMutex.withLock {
+            val current = settingsStore.current
+            val result = com.luc4n3x.levyra.desktop.core.sync.CloudflareStatsSyncEngine.syncNow(
+                current.cloudflareWorkerUrl,
+                current.cloudflareWorkerToken,
+                current.cloudSyncId,
+                libraryStore.current
+            )
+            val remoteSnapshot = result.remoteSnapshot
+            val merged = result.mergedLibrary
+            if (result.ok && remoteSnapshot != null) {
+                applyingRemoteSync.set(true)
+                try {
+                    libraryStore.applyMergedLibraryTransform { latest ->
+                        com.luc4n3x.levyra.desktop.core.sync.CloudflareStatsSyncEngine.mergeSnapshotIntoLibrary(latest, remoteSnapshot)
+                    }
+                } finally {
+                    applyingRemoteSync.set(false)
+                }
+                settingsStore.update { it.copy(cloudSyncLastSyncedAt = result.syncedAt) }
+                cloudSyncDirty.set(false)
+            } else if (result.ok && merged != null) {
+                applyingRemoteSync.set(true)
+                try {
+                    libraryStore.applyMergedLibrary(merged)
+                } finally {
+                    applyingRemoteSync.set(false)
+                }
+                settingsStore.update { it.copy(cloudSyncLastSyncedAt = result.syncedAt) }
+                cloudSyncDirty.set(false)
+            }
+            result
+        }
 
     val appModel: LevyraAppModel = LevyraAppModel(
         scope = scope,
@@ -470,20 +498,56 @@ class AppContainer {
         }
         scope.launch {
             libraryStore.library
-                .map { Triple(it.history.size to it.history.sumOf { h -> h.playCount }, it.ratings, it.favorites.size to it.playlists.map { p -> p.id to p.updatedAt }) }
+                .map { lib ->
+                    listOf(
+                        lib.history.map { it.track.id to it.playCount },
+                        lib.ratings,
+                        lib.ratingUpdatedAt,
+                        lib.favorites.map { it.id },
+                        lib.favoriteUpdatedAt,
+                        lib.playlists.map { Triple(it.id, it.name, it.updatedAt) },
+                        lib.deletedPlaylists,
+                        lib.followedArtists.map { it.id },
+                        lib.followedArtistUpdatedAt,
+                        lib.excludedArtists,
+                        lib.excludedArtistUpdatedAt
+                    )
+                }
                 .distinctUntilChanged()
+                .drop(1)
                 .collectLatest {
-                    val s = settingsStore.current
-                    if (!s.cloudSyncEnabled || !com.luc4n3x.levyra.desktop.core.sync.CloudflareStatsSyncEngine.isValidSyncId(s.cloudSyncId)) {
-                        return@collectLatest
-                    }
-                    delay(8_000L)
+                    if (applyingRemoteSync.get()) return@collectLatest
+                    cloudSyncDirty.set(true)
+                    if (!isCloudSyncConfigured()) return@collectLatest
+                    delay(CLOUD_SYNC_DEBOUNCE_MS)
                     runCatching { syncCloudStatsNow() }
                 }
+        }
+        scope.launch {
+            delay(500L)
+            if (isCloudSyncConfigured()) {
+                runCatching { syncCloudStatsNow() }
+            }
+            while (isActive) {
+                val interval = if (cloudSyncDirty.get()) CLOUD_SYNC_RETRY_MS else CLOUD_SYNC_PERIODIC_MS
+                delay(interval)
+                if (isCloudSyncConfigured()) {
+                    runCatching { syncCloudStatsNow() }
+                }
+            }
         }
     }
 
     fun shutdown() {
+        if (cloudSyncDirty.get() && isCloudSyncConfigured()) {
+            runCatching {
+                runBlocking {
+                    withTimeoutOrNull(CLOUD_SYNC_SHUTDOWN_FLUSH_MS) {
+                        syncCloudStatsNow()
+                    }
+                }
+            }
+        }
         unisonClient.disconnect()
         relayController.shutdown()
         localMusicController.shutdown()
@@ -502,6 +566,10 @@ class AppContainer {
     companion object {
         private const val PLAYLIST_SYNC_DEBOUNCE_MS = 2_000L
         private const val PLAYLIST_SYNC_REFRESH_MS = 15 * 60_000L
+        private const val CLOUD_SYNC_DEBOUNCE_MS = 3_000L
+        private const val CLOUD_SYNC_RETRY_MS = 15_000L
+        private const val CLOUD_SYNC_PERIODIC_MS = 60_000L
+        private const val CLOUD_SYNC_SHUTDOWN_FLUSH_MS = 2_500L
         fun bundledVlcDirectory(): Path? {
             val resources = System.getProperty("compose.application.resources.dir").orEmpty()
             if (resources.isBlank()) return null

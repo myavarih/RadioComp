@@ -507,7 +507,7 @@ export class UnisonRoom {
   }
 }
 
-function emptySyncSnapshot() {
+export function emptySyncSnapshot() {
   return {
     version: 2,
     updatedAt: 0,
@@ -523,7 +523,7 @@ function emptySyncSnapshot() {
   };
 }
 
-function mergeSyncSnapshots(existing, incoming) {
+export function mergeSyncSnapshots(existing, incoming) {
   const base = existing || emptySyncSnapshot();
   const inc = incoming || emptySyncSnapshot();
   const now = Date.now();
@@ -585,7 +585,7 @@ function mergeSyncSnapshots(existing, incoming) {
     const prev = favorites[trackId];
     const incTs = Number(entry.updatedAt) || 0;
     const prevTs = prev ? Number(prev.updatedAt) || 0 : -1;
-    if (incTs >= prevTs) {
+    if (incTs > prevTs || (incTs === prevTs && !prev)) {
       favorites[trackId] = {
         active: Boolean(entry.active),
         updatedAt: incTs,
@@ -603,10 +603,10 @@ function mergeSyncSnapshots(existing, incoming) {
     const prev = playlists[pid];
     const incTs = Number(entry.updatedAt) || 0;
     const prevTs = prev ? Number(prev.updatedAt) || 0 : -1;
-    if (incTs >= prevTs) {
+    if (incTs > prevTs || (incTs === prevTs && !prev)) {
       playlists[pid] = {
         id: String(entry.id || pid),
-        name: String(entry.name || ""),
+        name: String(entry.name || prev?.name || ""),
         createdAt: Number(entry.createdAt) || Number(prev?.createdAt) || incTs,
         updatedAt: incTs,
         deleted: Boolean(entry.deleted),

@@ -109,4 +109,40 @@ class CloudflareStatsSyncTest {
         assertEquals("tok123", capturedToken)
         assertEquals(2, result.mergedLibrary?.history?.first()?.playCount)
     }
+
+    @Test
+    fun `exports and merges playlist deletion and artist tombstones without resurrection`() {
+        val artist = com.luc4n3x.levyra.desktop.core.model.CollectionRef(
+            id = "UC123",
+            kind = com.luc4n3x.levyra.desktop.core.model.CollectionKind.ARTIST,
+            title = "Artist One",
+            url = "https://music.youtube.com/channel/UC123"
+        )
+        val local = LibraryData(
+            playlists = emptyList(),
+            deletedPlaylists = mapOf("p-del" to 5_000L),
+            followedArtists = emptyList(),
+            followedArtistUpdatedAt = mapOf("UC123" to 5_000L),
+            excludedArtists = emptyMap(),
+            excludedArtistUpdatedAt = mapOf("UC999" to 5_000L)
+        )
+
+        val exported = CloudflareStatsSyncEngine.exportSnapshot(local, nowMillis = 6_000L)
+        val exportedPl = exported.getJSONObject("playlists").getJSONObject("p-del")
+        assertTrue(exportedPl.getBoolean("deleted"))
+        assertEquals(5_000L, exportedPl.getLong("updatedAt"))
+        assertEquals(false, exported.getJSONObject("followedArtists").getJSONObject("UC123").getBoolean("active"))
+        assertEquals(false, exported.getJSONObject("excludedArtists").getJSONObject("UC999").getBoolean("active"))
+
+        // Older remote active entries must not resurrect locally deleted playlist or unfollowed/unexcluded artists
+        val olderRemote = JSONObject()
+            .put("playlists", JSONObject().put("p-del", JSONObject().put("id", "p-del").put("name", "Old").put("createdAt", 100L).put("updatedAt", 3_000L).put("deleted", false).put("tracks", JSONArray())))
+            .put("followedArtists", JSONObject().put("UC123", JSONObject().put("artistKey", "UC123").put("browseId", "UC123").put("name", artist.title).put("updatedAt", 3_000L).put("active", true)))
+            .put("excludedArtists", JSONObject().put("UC999", JSONObject().put("artistKey", "UC999").put("browseId", "UC999").put("name", "Blocked").put("updatedAt", 3_000L).put("active", true)))
+
+        val merged = CloudflareStatsSyncEngine.mergeSnapshotIntoLibrary(local, olderRemote)
+        assertTrue(merged.playlists.none { it.id == "p-del" })
+        assertTrue(merged.followedArtists.none { it.id == "UC123" })
+        assertTrue("UC999" !in merged.excludedArtists)
+    }
 }

@@ -232,6 +232,61 @@ interface ListenLifetimeDao {
     }
 
     @Query(
+        """
+        UPDATE listen_lifetime_artists SET
+            listenedMs = CASE WHEN :listenedMs > listenedMs THEN :listenedMs ELSE listenedMs END,
+            countedPlays = CASE WHEN :countedPlays > countedPlays THEN :countedPlays ELSE countedPlays END,
+            completedCount = CASE WHEN :completedCount > completedCount THEN :completedCount ELSE completedCount END,
+            eventCount = CASE WHEN :eventCount > eventCount THEN :eventCount ELSE eventCount END,
+            name = CASE WHEN :name != '' THEN :name ELSE name END,
+            firstPlayedAt = CASE
+                WHEN :firstPlayedAt > 0 AND (firstPlayedAt = 0 OR :firstPlayedAt < firstPlayedAt)
+                THEN :firstPlayedAt ELSE firstPlayedAt END,
+            lastPlayedAt = CASE WHEN :lastPlayedAt > lastPlayedAt THEN :lastPlayedAt ELSE lastPlayedAt END
+        WHERE artistKey = :artistKey
+        """
+    )
+    suspend fun updateImportedArtistStats(
+        artistKey: String,
+        name: String,
+        listenedMs: Long,
+        countedPlays: Int,
+        completedCount: Int,
+        eventCount: Int,
+        firstPlayedAt: Long,
+        lastPlayedAt: Long
+    ): Int
+
+    @Transaction
+    suspend fun importArtistStats(
+        artistKey: String,
+        name: String,
+        listenedMs: Long,
+        countedPlays: Int,
+        completedCount: Int,
+        eventCount: Int,
+        firstPlayedAt: Long,
+        lastPlayedAt: Long
+    ) {
+        val updated = updateImportedArtistStats(
+            artistKey, name, listenedMs, countedPlays, completedCount, eventCount, firstPlayedAt, lastPlayedAt
+        )
+        if (updated > 0) return
+        insertArtist(
+            ListenLifetimeArtistEntity(
+                artistKey = artistKey,
+                name = name,
+                listenedMs = listenedMs,
+                countedPlays = countedPlays,
+                completedCount = completedCount,
+                eventCount = eventCount,
+                firstPlayedAt = firstPlayedAt,
+                lastPlayedAt = lastPlayedAt
+            )
+        )
+    }
+
+    @Query(
         "SELECT * FROM listen_lifetime_artists ORDER BY listenedMs DESC, countedPlays DESC LIMIT :limit"
     )
     suspend fun topArtists(limit: Int): List<ListenLifetimeArtistEntity>

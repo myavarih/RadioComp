@@ -90,7 +90,9 @@ object CloudflareStatsSyncEngine {
         }
 
         val playlists = JSONObject()
+        val activePlaylistIds = HashSet<String>(library.playlists.size)
         library.playlists.forEach { playlist ->
+            activePlaylistIds += playlist.id
             val tracksArray = JSONArray()
             playlist.tracks.forEach { track ->
                 tracksArray.put(trackToJson(track))
@@ -105,6 +107,20 @@ object CloudflareStatsSyncEngine {
                     .put("deleted", false)
                     .put("tracks", tracksArray)
             )
+        }
+        library.deletedPlaylists.forEach { (pid, deletedAt) ->
+            if (pid.isNotBlank() && pid !in activePlaylistIds && deletedAt > 0L) {
+                playlists.put(
+                    pid,
+                    JSONObject()
+                        .put("id", pid)
+                        .put("name", "")
+                        .put("createdAt", 0L)
+                        .put("updatedAt", deletedAt)
+                        .put("deleted", true)
+                        .put("tracks", JSONArray())
+                )
+            }
         }
 
         val history = JSONArray()
@@ -122,38 +138,42 @@ object CloudflareStatsSyncEngine {
         }
 
         val followedArtists = JSONObject()
-        library.followedArtists.forEach { artist ->
-            val key = artist.id.ifBlank { artist.title.trim().lowercase() }
-            if (key.isNotBlank()) {
-                followedArtists.put(
-                    key,
-                    JSONObject()
-                        .put("artistKey", key)
-                        .put("browseId", artist.id)
-                        .put("name", artist.title)
-                        .put("thumbnailUrl", artist.artworkUrl)
-                        .put("followedAt", 0L)
-                        .put("updatedAt", 0L)
-                        .put("active", true)
-                )
-            }
+        val followedMap = library.followedArtists.associateBy { it.id.ifBlank { it.title.trim().lowercase() } }
+        val allFollowedKeys = (followedMap.keys + library.followedArtistUpdatedAt.keys).filter { it.isNotBlank() }
+        allFollowedKeys.forEach { key ->
+            val artist = followedMap[key]
+            val updatedAt = library.followedArtistUpdatedAt[key] ?: 0L
+            followedArtists.put(
+                key,
+                JSONObject()
+                    .put("artistKey", key)
+                    .put("browseId", artist?.id ?: key)
+                    .put("name", artist?.title.orEmpty())
+                    .put("thumbnailUrl", artist?.artworkUrl.orEmpty())
+                    .put("followedAt", updatedAt)
+                    .put("updatedAt", updatedAt)
+                    .put("active", artist != null)
+            )
         }
 
         val excludedArtists = JSONObject()
-        library.excludedArtists.forEach { (id, name) ->
-            val key = id.ifBlank { name.trim().lowercase() }
-            if (key.isNotBlank()) {
-                excludedArtists.put(
-                    key,
-                    JSONObject()
-                        .put("artistKey", key)
-                        .put("browseId", id)
-                        .put("name", name)
-                        .put("excludedAt", 0L)
-                        .put("updatedAt", 0L)
-                        .put("active", true)
-                )
-            }
+        val excludedByKey = library.excludedArtists.entries.associate { (id, name) ->
+            id.ifBlank { name.trim().lowercase() } to (id to name)
+        }
+        val allExcludedKeys = (excludedByKey.keys + library.excludedArtistUpdatedAt.keys).filter { it.isNotBlank() }
+        allExcludedKeys.forEach { key ->
+            val pair = excludedByKey[key]
+            val updatedAt = library.excludedArtistUpdatedAt[key] ?: 0L
+            excludedArtists.put(
+                key,
+                JSONObject()
+                    .put("artistKey", key)
+                    .put("browseId", pair?.first ?: key)
+                    .put("name", pair?.second.orEmpty())
+                    .put("excludedAt", updatedAt)
+                    .put("updatedAt", updatedAt)
+                    .put("active", pair != null)
+            )
         }
 
         return JSONObject()
@@ -218,6 +238,7 @@ object CloudflareStatsSyncEngine {
         }
 
         val playlistsById = local.playlists.associateBy { it.id }.toMutableMap()
+        val deletedPlaylists = local.deletedPlaylists.toMutableMap()
         remote.optJSONObject("playlists")?.let { remotePlaylists ->
             val keys = remotePlaylists.keys()
             while (keys.hasNext()) {
@@ -225,10 +246,15 @@ object CloudflareStatsSyncEngine {
                 val obj = remotePlaylists.optJSONObject(pid) ?: continue
                 val remoteTs = obj.optLong("updatedAt", 0L)
                 val existing = playlistsById[pid]
-                val localTs = existing?.let { maxOf(it.updatedAt, it.createdAt) } ?: -1L
-                if (remoteTs >= localTs) {
-                    if (obj.optBoolean("deleted", false)) {
+                val localDeletedAt = deletedPlaylists[pid] ?: -1L
+                val localActiveTs = existing?.let { maxOf(it.updatedAt, it.createdAt) } ?: -1L
+                val localTs = maxOf(localActiveTs, localDeletedAt)
+                val remoteDeleted = obj.optBoolean("deleted", false)
+                val shouldApply = remoteTs > localTs || (remoteTs == localTs && existing == null && localDeletedAt < 0L)
+                if (shouldApply) {
+                    if (remoteDeleted) {
                         playlistsById.remove(pid)
+                        deletedPlaylists[pid] = maxOf(remoteTs, 1L)
                     } else {
                         val tracks = mutableListOf<Track>()
                         val arr = obj.optJSONArray("tracks")
@@ -245,6 +271,7 @@ object CloudflareStatsSyncEngine {
                             tracks = tracks,
                             updatedAt = remoteTs
                         )
+                        deletedPlaylists.remove(pid)
                     }
                 }
             }
@@ -332,20 +359,25 @@ object CloudflareStatsSyncEngine {
             .take(LibraryStore.MAX_HISTORY)
 
         val followedById = local.followedArtists.associateBy { it.id.ifBlank { it.title.trim().lowercase() } }.toMutableMap()
+        val followedUpdated = local.followedArtistUpdatedAt.toMutableMap()
         remote.optJSONObject("followedArtists")?.let { remoteFollowed ->
             val keys = remoteFollowed.keys()
             while (keys.hasNext()) {
                 val key = keys.next()
                 val obj = remoteFollowed.optJSONObject(key) ?: continue
                 val artistKey = obj.optString("artistKey").ifBlank { key }
+                val browseId = obj.optString("browseId").ifBlank { artistKey }
+                val remoteTs = obj.optLong("updatedAt", obj.optLong("followedAt", 0L))
+                val localTs = maxOf(followedUpdated[browseId] ?: -1L, followedUpdated[artistKey] ?: -1L)
                 val active = if (obj.has("active")) obj.optBoolean("active", true) else true
-                if (!active) {
-                    followedById.remove(artistKey)
-                    followedById.remove(obj.optString("browseId"))
-                } else {
-                    val browseId = obj.optString("browseId").ifBlank { artistKey }
-                    val name = obj.optString("name").ifBlank { artistKey }
-                    if (browseId !in followedById && artistKey !in followedById) {
+                val shouldApply = remoteTs > localTs ||
+                    (remoteTs == localTs && browseId !in followedById && artistKey !in followedById && localTs < 0L)
+                if (shouldApply) {
+                    if (!active) {
+                        followedById.remove(artistKey)
+                        followedById.remove(browseId)
+                    } else {
+                        val name = obj.optString("name").ifBlank { artistKey }
                         followedById[browseId] = com.luc4n3x.levyra.desktop.core.model.CollectionRef(
                             id = browseId,
                             kind = com.luc4n3x.levyra.desktop.core.model.CollectionKind.ARTIST,
@@ -354,11 +386,14 @@ object CloudflareStatsSyncEngine {
                             artworkUrl = obj.optString("thumbnailUrl")
                         )
                     }
+                    followedUpdated[browseId] = remoteTs
+                    if (artistKey != browseId) followedUpdated[artistKey] = remoteTs
                 }
             }
         }
 
         val excludedMap = local.excludedArtists.toMutableMap()
+        val excludedUpdated = local.excludedArtistUpdatedAt.toMutableMap()
         remote.optJSONObject("excludedArtists")?.let { remoteExcluded ->
             val keys = remoteExcluded.keys()
             while (keys.hasNext()) {
@@ -366,12 +401,20 @@ object CloudflareStatsSyncEngine {
                 val obj = remoteExcluded.optJSONObject(key) ?: continue
                 val artistKey = obj.optString("artistKey").ifBlank { key }
                 val browseId = obj.optString("browseId").ifBlank { artistKey }
+                val remoteTs = obj.optLong("updatedAt", obj.optLong("excludedAt", 0L))
+                val localTs = maxOf(excludedUpdated[browseId] ?: -1L, excludedUpdated[artistKey] ?: -1L)
                 val active = if (obj.has("active")) obj.optBoolean("active", true) else true
-                if (!active) {
-                    excludedMap.remove(browseId)
-                    excludedMap.remove(artistKey)
-                } else {
-                    excludedMap[browseId] = obj.optString("name").ifBlank { artistKey }
+                val shouldApply = remoteTs > localTs ||
+                    (remoteTs == localTs && browseId !in excludedMap && artistKey !in excludedMap && localTs < 0L)
+                if (shouldApply) {
+                    if (!active) {
+                        excludedMap.remove(browseId)
+                        excludedMap.remove(artistKey)
+                    } else {
+                        excludedMap[browseId] = obj.optString("name").ifBlank { artistKey }
+                    }
+                    excludedUpdated[browseId] = remoteTs
+                    if (artistKey != browseId) excludedUpdated[artistKey] = remoteTs
                 }
             }
         }
@@ -385,6 +428,9 @@ object CloudflareStatsSyncEngine {
             ratings = mergedRatings,
             ratingUpdatedAt = mergedRatingUpdated,
             favoriteUpdatedAt = favUpdated,
+            deletedPlaylists = deletedPlaylists,
+            followedArtistUpdatedAt = followedUpdated,
+            excludedArtistUpdatedAt = excludedUpdated,
             basePlayCounts = mergedBaseCounts
         )
     }

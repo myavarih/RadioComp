@@ -88,12 +88,18 @@ class FollowedArtistsStore(context: Context) {
     }
 
     suspend fun save(artists: List<FollowedArtist>) = mutationMutex.withLock {
+        val previousKeys = dao.all().mapTo(hashSetOf()) { it.artistKey }
         val rows = artists.map(FollowedArtist::toEntity)
+        val nextKeys = rows.mapTo(hashSetOf()) { it.artistKey }
         database.withTransaction {
             dao.clear()
             dao.upsertAll(rows)
         }
         clearLegacyPayload()
+        val changedKeys = (previousKeys - nextKeys) + (nextKeys - previousKeys)
+        if (changedKeys.isNotEmpty()) {
+            com.luc4n3x.levyra.data.network.CloudflareStatsSync.recordFollowedArtistChanges(appContext, changedKeys)
+        }
     }
 
     suspend fun saveDurable(artists: List<FollowedArtist>) = save(artists)

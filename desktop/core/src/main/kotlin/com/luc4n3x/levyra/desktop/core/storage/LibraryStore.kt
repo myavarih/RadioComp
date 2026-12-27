@@ -59,7 +59,12 @@ class LibraryStore(
     fun applyMergedLibraryTransform(transform: (LibraryData) -> LibraryData) = mutate(transform)
 
     fun toggleFollowArtist(artist: CollectionRef) = mutate { data ->
-        data.copy(followedArtists = data.followedArtists.toggleArtist(artist))
+        val key = artist.id.ifBlank { artist.title.trim().lowercase() }
+        val nextUpdated = if (key.isNotBlank()) data.followedArtistUpdatedAt + (key to nowMillis()) else data.followedArtistUpdatedAt
+        data.copy(
+            followedArtists = data.followedArtists.toggleArtist(artist),
+            followedArtistUpdatedAt = nextUpdated
+        )
     }
 
     fun togglePinnedArtist(artist: CollectionRef) = mutate { data ->
@@ -68,7 +73,12 @@ class LibraryStore(
 
     fun toggleExcludedArtist(artist: CollectionRef) = mutate { data ->
         val excluded = data.excludedArtists
-        data.copy(excludedArtists = if (artist.id in excluded) excluded - artist.id else excluded + (artist.id to artist.title))
+        val key = artist.id.ifBlank { artist.title.trim().lowercase() }
+        val nextUpdated = if (key.isNotBlank()) data.excludedArtistUpdatedAt + (key to nowMillis()) else data.excludedArtistUpdatedAt
+        data.copy(
+            excludedArtists = if (artist.id in excluded) excluded - artist.id else excluded + (artist.id to artist.title),
+            excludedArtistUpdatedAt = nextUpdated
+        )
     }
 
     private fun List<CollectionRef>.toggleArtist(artist: CollectionRef): List<CollectionRef> =
@@ -77,13 +87,16 @@ class LibraryStore(
     fun createPlaylist(name: String): String {
         val trimmed = name.trim().ifBlank { "Nuova playlist" }
         val id = UUID.randomUUID().toString()
+        val now = nowMillis()
         mutate { data ->
             data.copy(
                 playlists = data.playlists + LocalPlaylist(
                     id = id,
                     name = trimmed,
-                    createdAt = nowMillis()
-                )
+                    createdAt = now,
+                    updatedAt = now
+                ),
+                deletedPlaylists = data.deletedPlaylists - id
             )
         }
         return id
@@ -91,7 +104,13 @@ class LibraryStore(
 
     fun ensurePlaylist(playlistId: String, name: String) = mutate { data ->
         if (data.playlists.any { it.id == playlistId }) data
-        else data.copy(playlists = data.playlists + LocalPlaylist(id = playlistId, name = name.trim(), createdAt = nowMillis()))
+        else {
+            val now = nowMillis()
+            data.copy(
+                playlists = data.playlists + LocalPlaylist(id = playlistId, name = name.trim(), createdAt = now, updatedAt = now),
+                deletedPlaylists = data.deletedPlaylists - playlistId
+            )
+        }
     }
 
     fun renamePlaylist(playlistId: String, name: String) = mutate { data ->
@@ -105,9 +124,16 @@ class LibraryStore(
     }
 
     fun deletePlaylist(playlistId: String) = mutate { data ->
+        val hadPlaylist = data.playlists.any { it.id == playlistId }
+        val nextDeleted = if (hadPlaylist || playlistId in data.deletedPlaylists) {
+            data.deletedPlaylists + (playlistId to nowMillis())
+        } else {
+            data.deletedPlaylists
+        }
         data.copy(
             playlists = data.playlists.filterNot { it.id == playlistId },
-            playlistSyncs = data.playlistSyncs.filterNot { it.playlistId == playlistId }
+            playlistSyncs = data.playlistSyncs.filterNot { it.playlistId == playlistId },
+            deletedPlaylists = nextDeleted
         )
     }
 

@@ -108,6 +108,8 @@ kotlin {
         kotlin.srcDir(rootProject.file("../modules/nexus/src/main/kotlin"))
         kotlin.srcDir(rootProject.file("../modules/automix/src/main/kotlin"))
         val mornyeBindingsDir = rootProject.file("../mornye_rust_backend/target/bindings/kotlin")
+            .takeIf { it.isDirectory }
+            ?: rootProject.file("../mornye_rust_backend/bindings/kotlin")
         if (mornyeBindingsDir.isDirectory) {
             kotlin.srcDir(mornyeBindingsDir)
         }

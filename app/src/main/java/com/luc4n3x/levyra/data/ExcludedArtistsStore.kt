@@ -13,7 +13,8 @@ import kotlinx.coroutines.withContext
 import timber.log.Timber
 
 class ExcludedArtistsStore(context: Context) {
-    private val dao = LevyraDatabase.get(context.applicationContext).excludedArtistsDao()
+    private val appContext = context.applicationContext
+    private val dao = LevyraDatabase.get(appContext).excludedArtistsDao()
 
     suspend fun load(): List<ExcludedArtist> = withContext(Dispatchers.IO) {
         try {
@@ -41,6 +42,7 @@ class ExcludedArtistsStore(context: Context) {
                             excludedAt = excludedAt
                         )
                     )
+                    com.luc4n3x.levyra.data.network.CloudflareStatsSync.recordExcludedArtistChanges(appContext, listOf(key), excludedAt)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
@@ -57,6 +59,7 @@ class ExcludedArtistsStore(context: Context) {
             mutationMutex.withLock {
                 try {
                     dao.delete(key)
+                    com.luc4n3x.levyra.data.network.CloudflareStatsSync.recordExcludedArtistChanges(appContext, listOf(key))
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
@@ -68,12 +71,18 @@ class ExcludedArtistsStore(context: Context) {
 
     suspend fun replaceAll(artists: List<ExcludedArtist>) = withContext(Dispatchers.IO) {
         mutationMutex.withLock {
+            val previousKeys = dao.all().mapTo(hashSetOf()) { it.artistKey }
             val rows = artists
                 .map(ExcludedArtist::toEntity)
                 .filter { it.artistKey.isNotBlank() && it.artistKey != "name:" }
                 .distinctBy { it.artistKey }
+            val nextKeys = rows.mapTo(hashSetOf()) { it.artistKey }
             dao.clear()
             if (rows.isNotEmpty()) dao.upsertAll(rows)
+            val changedKeys = (previousKeys - nextKeys) + (nextKeys - previousKeys)
+            if (changedKeys.isNotEmpty()) {
+                com.luc4n3x.levyra.data.network.CloudflareStatsSync.recordExcludedArtistChanges(appContext, changedKeys)
+            }
         }
     }
 

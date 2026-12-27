@@ -45,10 +45,11 @@ private data class PlaylistContent(
 )
 
 class PlaylistStore(context: Context) {
-    private val database = LevyraDatabase.get(context.applicationContext)
+    private val appContext = context.applicationContext
+    private val database = LevyraDatabase.get(appContext)
     private val dao = database.playlistDao()
     private val tagsDao = database.playlistTagsDao()
-    private val coverStore = PlaylistCoverStore(context.applicationContext)
+    private val coverStore = PlaylistCoverStore(appContext)
     private val coverMutationLocks = mutableMapOf<String, Mutex>()
     private val stablePlaylistMutex = Mutex()
 
@@ -122,10 +123,13 @@ class PlaylistStore(context: Context) {
     suspend fun removeEntries(playlistId: String, trackEntryIds: Set<String>, albumEntryIds: Set<String>) =
         withContext(Dispatchers.IO) {
             dao.removeEntries(playlistId, trackEntryIds, albumEntryIds)
+            com.luc4n3x.levyra.data.network.CloudflareStatsSync.recordPlaylistChanged(appContext, playlistId)
         }
 
     suspend fun reorderItems(playlistId: String, ordered: List<PlaylistLayoutSlot>): Boolean = withContext(Dispatchers.IO) {
-        dao.reorderItems(playlistId, ordered)
+        dao.reorderItems(playlistId, ordered).also { changed ->
+            if (changed) com.luc4n3x.levyra.data.network.CloudflareStatsSync.recordPlaylistChanged(appContext, playlistId)
+        }
     }
 
     suspend fun refreshAlbumTracks(playlistId: String, entryId: String, tracks: List<Track>) = withContext(Dispatchers.IO) {
@@ -250,6 +254,7 @@ class PlaylistStore(context: Context) {
             playlist = PlaylistEntity(id, name.trim().ifBlank { "Playlist" }, cover, now, now),
             tracks = firstTrack?.let { listOf(it.toPlaylistTrackEntity(id, 0, now)) }.orEmpty()
         )
+        com.luc4n3x.levyra.data.network.CloudflareStatsSync.recordPlaylistChanged(appContext, id)
         val tracks = firstTrack?.let { listOf(it) } ?: emptyList()
         Playlist(id, name.trim().ifBlank { "Playlist" }, cover, tracks, now, now)
     }
@@ -257,6 +262,7 @@ class PlaylistStore(context: Context) {
     suspend fun createEmpty(playlistId: String, name: String) = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
         dao.insertPlaylistIfAbsent(PlaylistEntity(playlistId, name.trim().ifBlank { "Playlist" }, "", now, now))
+        com.luc4n3x.levyra.data.network.CloudflareStatsSync.recordPlaylistChanged(appContext, playlistId)
     }
 
     suspend fun replaceTrack(playlistId: String, oldTrackId: String, replacement: Track): Boolean = withContext(Dispatchers.IO) {
@@ -266,7 +272,9 @@ class PlaylistStore(context: Context) {
             oldTrackId,
             replacement.playlistEntryId.takeIf(String::isNotBlank),
             replacement.copy(streamUrl = "").toPlaylistTrackEntity(playlistId, 0, System.currentTimeMillis())
-        )
+        ).also { replaced ->
+            if (replaced) com.luc4n3x.levyra.data.network.CloudflareStatsSync.recordPlaylistChanged(appContext, playlistId)
+        }
     }
 
     suspend fun createWithTracks(name: String, tracks: List<Track>, playlistId: String? = null): Playlist = withContext(Dispatchers.IO) {
@@ -289,6 +297,7 @@ class PlaylistStore(context: Context) {
                 dao.rename(id, cleanName, now)
                 if (cover.isNotBlank()) dao.updateAutomaticCover(id, cover, now) else dao.touch(id, now)
             }
+            com.luc4n3x.levyra.data.network.CloudflareStatsSync.recordPlaylistChanged(appContext, id)
             val refreshed = dao.playlist(id) ?: existing
             val content = content(id)
             return@withContext refreshed.toPlaylist(content.tracks, emptyList(), content.albums)
@@ -297,11 +306,13 @@ class PlaylistStore(context: Context) {
         val entity = PlaylistEntity(id, cleanName, cover, now, now)
         val trackEntities = buildPlaylistRows(id, cleanTracks, emptyList(), now)
         dao.createPlaylistWithTracks(entity, trackEntities)
+        com.luc4n3x.levyra.data.network.CloudflareStatsSync.recordPlaylistChanged(appContext, id)
         Playlist(id, cleanName, cover, cleanTracks, now, now)
     }
 
     suspend fun rename(playlistId: String, name: String) = withContext(Dispatchers.IO) {
         dao.rename(playlistId, name.trim().ifBlank { "Playlist" }, System.currentTimeMillis())
+        com.luc4n3x.levyra.data.network.CloudflareStatsSync.recordPlaylistChanged(appContext, playlistId)
     }
 
     suspend fun delete(playlistId: String) = withContext(Dispatchers.IO) {
@@ -310,6 +321,7 @@ class PlaylistStore(context: Context) {
                 val previous = dao.playlist(playlistId)
                 dao.deletePlaylist(playlistId)
                 if (previous?.coverMode == PlaylistCoverMode.CUSTOM.name) coverStore.delete(previous.coverUrl)
+                com.luc4n3x.levyra.data.network.CloudflareStatsSync.recordPlaylistDeleted(appContext, playlistId)
             }
         }
     }
@@ -322,6 +334,7 @@ class PlaylistStore(context: Context) {
         dao.insertTracks(listOf(track.toPlaylistTrackEntity(playlistId, nextPos, now)))
         val cover = track.largeThumbnailUrl.ifBlank { track.thumbnailUrl }
         if (cover.isNotBlank()) dao.updateAutomaticCover(playlistId, cover, now) else dao.touch(playlistId, now)
+        com.luc4n3x.levyra.data.network.CloudflareStatsSync.recordPlaylistChanged(appContext, playlistId)
     }
 
     suspend fun appendToStablePlaylist(playlistId: String, name: String, track: Track): Boolean = withContext(Dispatchers.IO) {
@@ -335,12 +348,14 @@ class PlaylistStore(context: Context) {
                     PlaylistEntity(playlistId, name.trim().ifBlank { "Playlist" }, cover, now, now),
                     listOf(track.toPlaylistTrackEntity(playlistId, 0, now))
                 )
+                com.luc4n3x.levyra.data.network.CloudflareStatsSync.recordPlaylistChanged(appContext, playlistId)
                 return@withLock true
             }
             if (dao.tracksOf(playlistId).any { it.trackId == track.id }) return@withLock false
             val nextPos = dao.nextPosition(playlistId)
             dao.insertTracks(listOf(track.toPlaylistTrackEntity(playlistId, nextPos, now)))
             if (cover.isNotBlank()) dao.updateAutomaticCover(playlistId, cover, now) else dao.touch(playlistId, now)
+            com.luc4n3x.levyra.data.network.CloudflareStatsSync.recordPlaylistChanged(appContext, playlistId)
             true
         }
     }
@@ -360,6 +375,7 @@ class PlaylistStore(context: Context) {
             track.largeThumbnailUrl.ifBlank { track.thumbnailUrl }.takeIf(String::isNotBlank)
         }.orEmpty()
         if (cover.isNotBlank()) dao.updateAutomaticCover(playlistId, cover, now) else dao.touch(playlistId, now)
+        com.luc4n3x.levyra.data.network.CloudflareStatsSync.recordPlaylistChanged(appContext, playlistId)
     }
 
     suspend fun setCustomCover(playlistId: String, source: android.net.Uri, crop: PlaylistCoverCrop) =
@@ -418,7 +434,9 @@ class PlaylistStore(context: Context) {
                 tracks = entities,
                 automaticCover = automaticCover,
                 updatedAt = now
-            )
+            ).also { updated ->
+                if (updated) com.luc4n3x.levyra.data.network.CloudflareStatsSync.recordPlaylistChanged(appContext, playlistId)
+            }
         }
 
     suspend fun resetCover(playlistId: String) = withContext(Dispatchers.IO) {
@@ -438,16 +456,19 @@ class PlaylistStore(context: Context) {
 
     suspend fun removeTrack(playlistId: String, trackId: String) = withContext(Dispatchers.IO) {
         dao.removeTracksAndCompact(playlistId, setOf(trackId))
+        com.luc4n3x.levyra.data.network.CloudflareStatsSync.recordPlaylistChanged(appContext, playlistId)
     }
 
     suspend fun removeTracks(playlistId: String, trackIds: Set<String>) = withContext(Dispatchers.IO) {
         if (trackIds.isEmpty()) return@withContext
         dao.removeTracksAndCompact(playlistId, trackIds)
+        com.luc4n3x.levyra.data.network.CloudflareStatsSync.recordPlaylistChanged(appContext, playlistId)
     }
 
     suspend fun reorder(playlistId: String, orderedTracks: List<Track>) = withContext(Dispatchers.IO) {
         val orderedIds = orderedTracks.map { it.id }.filter(String::isNotBlank)
         dao.reorderTracks(playlistId, orderedIds)
+        com.luc4n3x.levyra.data.network.CloudflareStatsSync.recordPlaylistChanged(appContext, playlistId)
     }
 
     suspend fun updateTrackMetadata(tracksByPlaylistId: Map<String, List<Track>>) = withContext(Dispatchers.IO) {
